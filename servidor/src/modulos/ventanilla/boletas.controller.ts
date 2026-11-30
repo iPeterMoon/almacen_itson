@@ -204,8 +204,9 @@ export class BoletasController {
     summary: 'Exporta el historial de boletas a Excel .xlsx (HU11)',
     description:
       'Mismos filtros q, desde y hasta que el historial, sin paginar y con un tope de ' +
-      `${LIMITE_EXPORTACION_BOLETAS} filas. Columnas: folio, solicitante, dependencia, ` +
-      'fecha y hora y supervisor. Sin coincidencias devuelve el archivo solo con la cabecera.',
+      `${LIMITE_EXPORTACION_BOLETAS} boletas. Misma estructura que la plantilla de importación: ` +
+      'folio, fecha, solicitante, dependencia, código de material, cantidad y almacén, una fila por material. ' +
+      'Solo incluye materiales (sin equipos). Sin coincidencias devuelve el archivo solo con la cabecera.',
   })
   @ApiProduces(TIPO_CONTENIDO_XLSX)
   @ApiOkResponse({

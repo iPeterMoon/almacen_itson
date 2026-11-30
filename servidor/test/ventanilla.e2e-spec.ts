@@ -1367,7 +1367,7 @@ describe('Ventanilla HU 6 (integración API → servicios)', () => {
       .expect(400);
   });
 
-  it('exporta el historial filtrado a XLSX con los encabezados y las filas', async () => {
+  it('exporta el historial filtrado a XLSX con la estructura de la plantilla', async () => {
     base.funcion('buscar_boletas', () =>
       ok([
         {
@@ -1379,6 +1379,22 @@ describe('Ventanilla HU 6 (integración API → servicios)', () => {
           entregado_en: '2026-11-10T18:00:00.000Z',
           autorizo_nombre: 'Leonel Lares',
           total_resultados: 1,
+        },
+      ]),
+    );
+    base.tabla('vista_detalle_boleta', () =>
+      ok([
+        {
+          boleta_id: 7,
+          materiales: [
+            {
+              codigo: 'JAB-001',
+              concepto: 'Jabón líquido',
+              almacen: 'Almacén 1',
+              presentacion: 'Medio litro',
+              cantidad: 2,
+            },
+          ],
         },
       ]),
     );
@@ -1401,21 +1417,33 @@ describe('Ventanilla HU 6 (integración API → servicios)', () => {
       p_limite: 1000,
       p_desplazar: 0,
     });
+    const [consultaVista] = base.consultasA('vista_detalle_boleta');
+    expect(filtro(consultaVista, 'in', 'boleta_id')).toEqual([7]);
 
     const libro = new ExcelJS.Workbook();
     await libro.xlsx.load(res.body as ArrayBuffer);
-    const hoja = libro.getWorksheet('Historial');
+    const hoja = libro.getWorksheet('Entregas');
     expect(hoja).toBeDefined();
     expect(hoja!.rowCount).toBe(2);
     const fila = (numero: number) =>
-      [1, 2, 3, 4, 5].map((columna) => hoja!.getCell(numero, columna).text);
-    expect(fila(1)).toEqual(['folio', 'solicitante', 'dependencia', 'fecha y hora', 'supervisor']);
+      [1, 2, 3, 4, 5, 6, 7].map((columna) => hoja!.getCell(numero, columna).text);
+    expect(fila(1)).toEqual([
+      'folio',
+      'fecha',
+      'solicitante',
+      'dependencia',
+      'código de material',
+      'cantidad',
+      'almacén',
+    ]);
     expect(fila(2)).toEqual([
       'BOL-2026-000007',
+      '2026-11-10',
       'Miguel Ángel Ruiz',
       'SERVICIOS_GENERALES',
-      '2026-11-10T18:00:00.000Z',
-      'Leonel Lares',
+      'JAB-001',
+      '2',
+      'Almacén 1',
     ]);
   });
 
@@ -1430,11 +1458,21 @@ describe('Ventanilla HU 6 (integración API → servicios)', () => {
       .expect(200);
 
     expect(res.headers['x-total-resultados']).toBe('0');
+    expect(base.consultasA('vista_detalle_boleta')).toHaveLength(0);
     const libro = new ExcelJS.Workbook();
     await libro.xlsx.load(res.body as ArrayBuffer);
-    const hoja = libro.getWorksheet('Historial');
+    const hoja = libro.getWorksheet('Entregas');
     expect(hoja!.rowCount).toBe(1);
     expect(hoja!.getCell(1, 1).text).toBe('folio');
+    expect([1, 2, 3, 4, 5, 6, 7].map((columna) => hoja!.getCell(1, columna).text)).toEqual([
+      'folio',
+      'fecha',
+      'solicitante',
+      'dependencia',
+      'código de material',
+      'cantidad',
+      'almacén',
+    ]);
 
     await http()
       .get('/api/v1/boletas/historial/exportar')

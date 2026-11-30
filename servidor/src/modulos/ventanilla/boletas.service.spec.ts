@@ -1420,8 +1420,24 @@ describe('BoletasService', () => {
   });
 
   describe('exportarHistorial (HU11)', () => {
-    function clienteConHistorial(data: unknown, error: { message: string } | null = null) {
-      return { rpc: jest.fn().mockResolvedValue({ data, error }) };
+    function clienteConHistorial(
+      data: unknown,
+      opciones: {
+        errorRpc?: { message: string } | null;
+        vista?: unknown;
+        errorVista?: { message: string } | null;
+      } = {},
+    ) {
+      const { errorRpc = null, vista = [], errorVista = null } = opciones;
+      const inConsulta = jest.fn().mockResolvedValue({ data: vista, error: errorVista });
+      const select = jest.fn().mockReturnValue({ in: inConsulta });
+      const from = jest.fn().mockReturnValue({ select });
+      return {
+        rpc: jest.fn().mockResolvedValue({ data, error: errorRpc }),
+        from,
+        inConsulta,
+        select,
+      };
     }
 
     const FILA_EXPORTACION = {
@@ -1432,35 +1448,40 @@ describe('BoletasService', () => {
       campus: 'Centro',
       entregado_en: '2026-11-10T18:00:00.000Z',
       autorizo_nombre: 'Leonel Lares',
-      total_resultados: 2,
+      total_resultados: 1,
+    };
+
+    const MATERIAL_EXPORTACION = {
+      boleta_id: 7,
+      materiales: [
+        {
+          codigo: 'JAB-001',
+          concepto: 'Jabón líquido',
+          almacen: 'Almacén 1',
+          presentacion: 'Medio litro',
+          cantidad: 2,
+        },
+      ],
     };
 
     // Carga el XLSX devuelto por el servicio para comprobar celdas reales, no el RPC.
     async function celdas(archivo: Buffer) {
       const libro = new ExcelJS.Workbook();
       await libro.xlsx.load(archivo as unknown as Parameters<typeof libro.xlsx.load>[0]);
-      const hoja = libro.getWorksheet('Historial');
+      const hoja = libro.getWorksheet('Entregas');
       expect(hoja).toBeDefined();
       return {
+        hoja: hoja!,
         filas: hoja!.rowCount,
         valores: (fila: number) =>
-          [1, 2, 3, 4, 5].map((columna) => hoja!.getCell(fila, columna).text),
+          [1, 2, 3, 4, 5, 6, 7].map((columna) => hoja!.getCell(fila, columna).text),
       };
     }
 
-    it('pide todas las boletas del filtro sin paginar y las escribe en el XLSX', async () => {
-      const cliente = clienteConHistorial([
-        FILA_EXPORTACION,
-        {
-          ...FILA_EXPORTACION,
-          boleta_id: 8,
-          folio: 'BOL-2026-000008',
-          solicitante_nombre: ' Visitante ',
-          dependencia: null,
-          entregado_en: null,
-          autorizo_nombre: null,
-        },
-      ]);
+    it('exporta con la estructura de la plantilla: una fila por material', async () => {
+      const cliente = clienteConHistorial([FILA_EXPORTACION], {
+        vista: [MATERIAL_EXPORTACION],
+      });
       const servicio = crearServicio(cliente);
 
       const { archivo, total } = await servicio.exportarHistorial('token', { q: 'miguel' });
@@ -1473,29 +1494,107 @@ describe('BoletasService', () => {
         p_desde: undefined,
         p_hasta: undefined,
       });
-      expect(total).toBe(2);
+      expect(cliente.from).toHaveBeenCalledWith('vista_detalle_boleta');
+      expect(cliente.select).toHaveBeenCalledWith('boleta_id, materiales');
+      expect(cliente.inConsulta).toHaveBeenCalledWith('boleta_id', [7]);
+      expect(total).toBe(1);
 
       const { filas, valores } = await celdas(archivo);
-      expect(filas).toBe(3);
+      expect(filas).toBe(2);
       expect(valores(1)).toEqual([
         'folio',
+        'fecha',
         'solicitante',
         'dependencia',
-        'fecha y hora',
-        'supervisor',
+        'código de material',
+        'cantidad',
+        'almacén',
       ]);
       expect(valores(2)).toEqual([
         'BOL-2026-000007',
+        '2026-11-10',
         'Miguel Ángel Ruiz',
         'SERVICIOS_GENERALES',
-        '2026-11-10T18:00:00.000Z',
-        'Leonel Lares',
+        'JAB-001',
+        '2',
+        'Almacén 1',
       ]);
-      expect(valores(3)).toEqual(['BOL-2026-000008', ' Visitante ', '', '', '']);
+    });
+
+    it('una boleta con varios materiales genera varias filas repitiendo la boleta', async () => {
+      const cliente = clienteConHistorial([{ ...FILA_EXPORTACION, total_resultados: 1 }], {
+        vista: [
+          {
+            boleta_id: 7,
+            materiales: [
+              {
+                codigo: 'JAB-001',
+                concepto: 'Jabón líquido',
+                almacen: 'Almacén 1',
+                presentacion: 'Medio litro',
+                cantidad: 2,
+              },
+              {
+                codigo: 'PAP-010',
+                concepto: 'Papel higiénico',
+                almacen: 'Almacén 1',
+                presentacion: null,
+                cantidad: 5,
+              },
+            ],
+          },
+        ],
+      });
+      const servicio = crearServicio(cliente);
+
+      const { archivo } = await servicio.exportarHistorial('token', {});
+
+      const { filas, valores } = await celdas(archivo);
+      expect(filas).toBe(3);
+      expect(valores(2)).toEqual([
+        'BOL-2026-000007',
+        '2026-11-10',
+        'Miguel Ángel Ruiz',
+        'SERVICIOS_GENERALES',
+        'JAB-001',
+        '2',
+        'Almacén 1',
+      ]);
+      expect(valores(3)).toEqual([
+        'BOL-2026-000007',
+        '2026-11-10',
+        'Miguel Ángel Ruiz',
+        'SERVICIOS_GENERALES',
+        'PAP-010',
+        '5',
+        'Almacén 1',
+      ]);
+    });
+
+    it('boleta sin materiales emite una fila con las columnas de material vacías', async () => {
+      const cliente = clienteConHistorial([{ ...FILA_EXPORTACION, total_resultados: 1 }], {
+        vista: [{ boleta_id: 7, materiales: [] }],
+      });
+      const servicio = crearServicio(cliente);
+
+      const { archivo, total } = await servicio.exportarHistorial('token', {});
+
+      expect(total).toBe(1);
+      const { filas, valores } = await celdas(archivo);
+      expect(filas).toBe(2);
+      expect(valores(2)).toEqual([
+        'BOL-2026-000007',
+        '2026-11-10',
+        'Miguel Ángel Ruiz',
+        'SERVICIOS_GENERALES',
+        '',
+        '',
+        '',
+      ]);
     });
 
     it('sin q no manda texto de búsqueda y exporta todas las boletas visibles', async () => {
-      const cliente = clienteConHistorial([FILA_EXPORTACION]);
+      const cliente = clienteConHistorial([FILA_EXPORTACION], { vista: [MATERIAL_EXPORTACION] });
       const servicio = crearServicio(cliente);
 
       await servicio.exportarHistorial('token', {});
@@ -1507,7 +1606,7 @@ describe('BoletasService', () => {
     });
 
     it('respeta el rango de fechas del historial', async () => {
-      const cliente = clienteConHistorial([FILA_EXPORTACION]);
+      const cliente = clienteConHistorial([FILA_EXPORTACION], { vista: [MATERIAL_EXPORTACION] });
       const servicio = crearServicio(cliente);
 
       await servicio.exportarHistorial('token', { desde: '2026-11-01', hasta: '2026-11-30' });
@@ -1519,7 +1618,9 @@ describe('BoletasService', () => {
     });
 
     it('informa del total completo aunque el archivo se corte en el tope', async () => {
-      const cliente = clienteConHistorial([{ ...FILA_EXPORTACION, total_resultados: 1500 }]);
+      const cliente = clienteConHistorial([{ ...FILA_EXPORTACION, total_resultados: 1500 }], {
+        vista: [MATERIAL_EXPORTACION],
+      });
       const servicio = crearServicio(cliente);
 
       const { archivo, total } = await servicio.exportarHistorial('token', {});
@@ -1529,20 +1630,30 @@ describe('BoletasService', () => {
     });
 
     it('sin coincidencias devuelve un XLSX con la cabecera y sin filas', async () => {
-      const servicio = crearServicio(clienteConHistorial([]));
+      const cliente = clienteConHistorial([]);
+      const servicio = crearServicio(cliente);
 
       const { archivo, total } = await servicio.exportarHistorial('token', { q: 'zzz' });
 
       expect(total).toBe(0);
+      expect(cliente.from).not.toHaveBeenCalled();
       const { filas, valores } = await celdas(archivo);
       expect(filas).toBe(1);
-      expect(valores(1)[0]).toBe('folio');
+      expect(valores(1)).toEqual([
+        'folio',
+        'fecha',
+        'solicitante',
+        'dependencia',
+        'código de material',
+        'cantidad',
+        'almacén',
+      ]);
     });
 
     it('traduce un error de la base a ErrorNegocio', async () => {
       const servicio = crearServicio(
         clienteConHistorial(null, {
-          message: 'SIN_PERMISO: No puedes consultar boletas de otro campus.',
+          errorRpc: { message: 'SIN_PERMISO: No puedes consultar boletas de otro campus.' },
         }),
       );
 

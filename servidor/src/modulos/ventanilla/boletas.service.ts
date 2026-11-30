@@ -169,25 +169,39 @@ const CAMPOS_PRESTAMO_BOLETA =
   'activo_id, codigo, folio, dias_prestamo, prestado_en, fecha_prevista, custodio, estado';
 
 // HU11: exportación del historial. Mismo RPC que el listado, sin paginar y con
-// un tope para no construir un archivo desmedido.
+// un tope para no construir un archivo desmedido. La estructura sigue la plantilla
+// de importación: una fila por material, solo materiales (sin equipos).
 export const LIMITE_EXPORTACION_BOLETAS = 1000;
 export const TIPO_CONTENIDO_XLSX =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export const CABECERAS_EXPORTACION_HISTORIAL = [
   'folio',
+  'fecha',
   'solicitante',
   'dependencia',
-  'fecha y hora',
-  'supervisor',
+  'código de material',
+  'cantidad',
+  'almacén',
 ] as const;
 
 interface FilaHistorialExportacion {
+  boleta_id: number | string;
   folio: string;
   solicitante_nombre: string;
   dependencia: string | null;
   entregado_en: string | null;
-  autorizo_nombre: string | null;
   total_resultados: number | string;
+}
+
+interface MaterialExportacion {
+  codigo: string;
+  almacen: string | null;
+  cantidad: number | string;
+}
+
+interface FilaDetalleExportacion {
+  boleta_id: number | string;
+  materiales: MaterialExportacion[] | null;
 }
 
 // Reglas del bucket privado "firmas": tamaño máximo y firmas de archivo permitidas.
@@ -409,13 +423,15 @@ export class BoletasService {
 
   // HU11: mismo filtro que el historial, pero sin paginar. Se pide de una sola vez
   // hasta el tope y se construye el XLSX en memoria con el token del usuario,
-  // así que RLS sigue limitando las boletas a sus campus.
+  // así que RLS sigue limitando las boletas a sus campus. Exporta solo materiales,
+  // con la misma estructura que la plantilla de importación.
   async exportarHistorial(
     token: string,
     dto: ExportarHistorialBoletasDto,
   ): Promise<{ archivo: Buffer; total: number }> {
     this.validarRangoFechas(dto);
-    const { data, error } = await this.supabase.clienteDeUsuario(token).rpc('buscar_boletas', {
+    const cliente = this.supabase.clienteDeUsuario(token);
+    const { data, error } = await cliente.rpc('buscar_boletas', {
       p_texto: dto.q,
       p_limite: LIMITE_EXPORTACION_BOLETAS,
       p_desplazar: 0,
@@ -425,20 +441,42 @@ export class BoletasService {
     if (error) throw this.errorDeBase(error);
 
     const filas = (data ?? []) as FilaHistorialExportacion[];
+    const materialesPorBoleta = await this.materialesParaExportacion(
+      cliente,
+      filas.map((fila) => Number(fila.boleta_id)),
+    );
+
     const libro = new ExcelJS.Workbook();
     libro.creator = 'Almacenes ITSON';
-    const hoja = libro.addWorksheet('Historial');
+    const hoja = libro.addWorksheet('Entregas');
     hoja.addRow([...CABECERAS_EXPORTACION_HISTORIAL]);
 
     for (const fila of filas) {
-      hoja.addRow([
-        fila.folio,
-        fila.solicitante_nombre,
-        fila.dependencia ?? '',
-        // El texto de PostgreSQL ya trae fecha y hora; se conserva tal cual.
-        fila.entregado_en ?? '',
-        fila.autorizo_nombre ?? '',
-      ]);
+      const materiales = materialesPorBoleta.get(Number(fila.boleta_id)) ?? [];
+      const fecha = this.fechaExportacion(fila.entregado_en);
+      if (materiales.length === 0) {
+        hoja.addRow([
+          fila.folio,
+          fecha,
+          fila.solicitante_nombre,
+          fila.dependencia ?? '',
+          '',
+          '',
+          '',
+        ]);
+        continue;
+      }
+      for (const material of materiales) {
+        hoja.addRow([
+          fila.folio,
+          fecha,
+          fila.solicitante_nombre,
+          fila.dependencia ?? '',
+          material.codigo,
+          Number(material.cantidad),
+          material.almacen ?? '',
+        ]);
+      }
     }
 
     const cabecera = hoja.getRow(1);
@@ -450,14 +488,52 @@ export class BoletasService {
         fgColor: { argb: 'FFE8EEF7' },
       };
     });
-    hoja.columns = [{ width: 22 }, { width: 28 }, { width: 24 }, { width: 26 }, { width: 24 }];
+    hoja.columns = [
+      { width: 22 },
+      { width: 14 },
+      { width: 28 },
+      { width: 24 },
+      { width: 22 },
+      { width: 12 },
+      { width: 24 },
+    ];
     hoja.views = [{ state: 'frozen', ySplit: 1 }];
 
     return {
       archivo: Buffer.from(await libro.xlsx.writeBuffer()),
-      // Viene de count(*) over () en la RPC: puede superar el tope de filas del archivo.
+      // Viene de count(*) over () en la RPC: total de boletas que coinciden,
+      // aunque no todas tengan materiales.
       total: filas.length > 0 ? Number(filas[0].total_resultados) : 0,
     };
+  }
+
+  private async materialesParaExportacion(
+    cliente: ReturnType<SupabaseService['clienteDeUsuario']>,
+    boletaIds: number[],
+  ): Promise<Map<number, MaterialExportacion[]>> {
+    const materialesPorBoleta = new Map<number, MaterialExportacion[]>();
+    if (boletaIds.length === 0) return materialesPorBoleta;
+
+    const { data, error } = await cliente
+      .from('vista_detalle_boleta')
+      .select('boleta_id, materiales')
+      .in('boleta_id', boletaIds);
+    if (error) throw this.errorDeBase(error);
+
+    for (const fila of (data ?? []) as unknown as FilaDetalleExportacion[]) {
+      materialesPorBoleta.set(
+        Number(fila.boleta_id),
+        Array.isArray(fila.materiales) ? fila.materiales : [],
+      );
+    }
+    return materialesPorBoleta;
+  }
+
+  private fechaExportacion(entregadoEn: string | null): string {
+    if (!entregadoEn) return '';
+    const fecha = new Date(entregadoEn);
+    if (Number.isNaN(fecha.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Hermosillo' }).format(fecha);
   }
 
   // HU11 (AI-73): detalle completo de una boleta desde vista_detalle_boleta (AI-70).
