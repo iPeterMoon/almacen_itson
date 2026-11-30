@@ -24,6 +24,10 @@ class CampoAutorizo extends ConsumerStatefulWidget {
 class _CampoAutorizoState extends ConsumerState<CampoAutorizo> {
   late final TextEditingController _controlador;
 
+  // Nodo de foco de la lista de sugerencias. Se usa para cerrarla al elegir una
+  // opción; el `Autocomplete` ya la cierra al perder el foco.
+  FocusNode? _focoSugerencias;
+
   @override
   void initState() {
     super.initState();
@@ -59,6 +63,7 @@ class _CampoAutorizoState extends ConsumerState<CampoAutorizo> {
     }
 
     Widget campoLibre() {
+      _focoSugerencias = null;
       return TextField(
         controller: _controlador,
         decoration: decoracion,
@@ -81,8 +86,11 @@ class _CampoAutorizoState extends ConsumerState<CampoAutorizo> {
           _controlador.selection = TextSelection.fromPosition(
             TextPosition(offset: _controlador.text.length),
           );
+          // Cierra la lista al elegir una opción.
+          _focoSugerencias?.unfocus();
         },
-        fieldViewBuilder: (context, controlador, focusNode, alEnfocar) {
+        fieldViewBuilder: (context, controlador, focusNode, alEnviar) {
+          _focoSugerencias = focusNode;
           // Autocomplete maneja su propio controlador: lo mantenemos igual que
           // el nuestro para que las sugerencias y la boleta no se separen.
           if (controlador.text != _controlador.text) {
@@ -91,7 +99,12 @@ class _CampoAutorizoState extends ConsumerState<CampoAutorizo> {
           return TextField(
             controller: controlador,
             focusNode: focusNode,
-            onTap: alEnfocar,
+            // Cierra la lista al salir del campo (tocar fuera).
+            onTapOutside: (_) => focusNode.unfocus(),
+            onSubmitted: (_) {
+              alEnviar();
+              focusNode.unfocus();
+            },
             decoration: decoracion,
             maxLength: limiteNombre,
             maxLengthEnforcement: MaxLengthEnforcement.enforced,
