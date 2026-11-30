@@ -584,8 +584,18 @@ describe('HU11: exportar e importar entregas en Excel (API + base de pruebas)', 
 
       const filas1 = filasPorFolio.get(folioPlantilla1)!;
       expect(filas1).toHaveLength(2);
-      expect(filas1[0].slice(0, 4)).toEqual([folioPlantilla1, FECHA_ISO, solicitanteA, dependenciaA]);
-      expect(filas1[1].slice(0, 4)).toEqual([folioPlantilla1, FECHA_ISO, solicitanteA, dependenciaA]);
+      expect(filas1[0].slice(0, 4)).toEqual([
+        folioPlantilla1,
+        FECHA_ISO,
+        solicitanteA,
+        dependenciaA,
+      ]);
+      expect(filas1[1].slice(0, 4)).toEqual([
+        folioPlantilla1,
+        FECHA_ISO,
+        solicitanteA,
+        dependenciaA,
+      ]);
       expect(filas1.map((fila) => fila.slice(4))).toEqual(
         expect.arrayContaining([
           [productoA.codigo, '2', almacenNainari],
@@ -595,7 +605,15 @@ describe('HU11: exportar e importar entregas en Excel (API + base de pruebas)', 
 
       const filas2 = filasPorFolio.get(folioPlantilla2)!;
       expect(filas2).toEqual([
-        [folioPlantilla2, FECHA_ISO, solicitanteB, dependenciaB, productoA.codigo, '1', almacenNainari],
+        [
+          folioPlantilla2,
+          FECHA_ISO,
+          solicitanteB,
+          dependenciaB,
+          productoA.codigo,
+          '1',
+          almacenNainari,
+        ],
       ]);
 
       // 2. Filtro de fechas con días escritos a mano (inclusivo, día de Hermosillo).
@@ -666,8 +684,16 @@ describe('HU11: exportar e importar entregas en Excel (API + base de pruebas)', 
       const detalle1 = await responder(200, get(centro.token, `/boletas/${copia1.id}/detalle`));
       expect((detalle1.body as RespuestaDetalle).materiales).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ codigo: productoA.codigo, cantidad: 2, almacen: almacenCentro }),
-          expect.objectContaining({ codigo: productoB.codigo, cantidad: 3, almacen: almacenCentro }),
+          expect.objectContaining({
+            codigo: productoA.codigo,
+            cantidad: 2,
+            almacen: almacenCentro,
+          }),
+          expect.objectContaining({
+            codigo: productoB.codigo,
+            cantidad: 3,
+            almacen: almacenCentro,
+          }),
         ]),
       );
 
