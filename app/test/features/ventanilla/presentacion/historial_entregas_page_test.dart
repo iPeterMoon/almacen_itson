@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:almacen_itson/arranque.dart';
 import 'package:almacen_itson/core/archivos/guardador_archivos.dart';
 import 'package:almacen_itson/core/errores/error_negocio.dart';
+import 'package:almacen_itson/core/tema/tema.dart';
 import 'package:almacen_itson/core/widgets/barra_navegacion.dart';
 import 'package:almacen_itson/core/widgets/componentes.dart';
 import 'package:almacen_itson/features/ventanilla/datos/historial_entregas_repositorio.dart';
@@ -397,6 +398,54 @@ void main() {
   });
 
   group('filtro por fecha inline', () {
+    // AI-93: el botón del calendario va fuera del buscador, a su lado.
+    Finder botonFechas() => find.byTooltip('Filtrar por fecha');
+    Finder buscador() => find.widgetWithText(TextField, 'Buscar por solicitante o folio');
+    OutlinedButton estiloFechas(WidgetTester tester) => tester.widget<OutlinedButton>(
+        find.descendant(of: botonFechas(), matching: find.byType(OutlinedButton)));
+
+    testWidgets('el botón de fechas está fuera del buscador, a su derecha y con la misma altura (AI-93)',
+        (tester) async {
+      await _abrir(tester, _RepoFalso());
+
+      expect(botonFechas(), findsOneWidget);
+      expect(find.descendant(of: buscador(), matching: botonFechas()), findsNothing,
+          reason: 'el calendario ya no es parte del campo de texto');
+      final campo = tester.getRect(buscador());
+      final boton = tester.getRect(botonFechas());
+      expect(boton.left, greaterThan(campo.right));
+      expect(boton.height, campo.height);
+      // Dentro del campo solo queda la "x" de borrar, y solo cuando hay texto.
+      expect(find.descendant(of: buscador(), matching: find.byType(IconButton)), findsNothing);
+      await tester.enterText(buscador(), 'ab');
+      await tester.pump();
+      expect(find.descendant(of: buscador(), matching: find.byTooltip('Borrar búsqueda')),
+          findsOneWidget);
+      await tester.pump(HistorialEntregasPage.esperaBusqueda);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('el botón de fechas abre el calendario y se marca mientras hay un rango (AI-93)',
+        (tester) async {
+      final (c, _) = await _abrir(tester, _RepoFalso());
+      expect(find.byType(CalendarDatePicker), findsNothing);
+      expect(estiloFechas(tester).style!.side!.resolve({})!.color, isNot(Colores.primario));
+
+      await tester.tap(botonFechas());
+      await tester.pumpAndSettle();
+      expect(find.byType(CalendarDatePicker), findsOneWidget);
+
+      final hoy = DateTime.now();
+      await c.read(historialEntregasProvider.notifier)
+          .filtrarPorFechas(DateTime(hoy.year, hoy.month, 1), hasta: DateTime(hoy.year, hoy.month, 1));
+      await tester.pumpAndSettle();
+      expect(estiloFechas(tester).style!.side!.resolve({})!.color, Colores.primario);
+
+      await c.read(historialEntregasProvider.notifier).limpiarFechas();
+      await tester.pumpAndSettle();
+      expect(estiloFechas(tester).style!.side!.resolve({})!.color, isNot(Colores.primario));
+    });
+
     testWidgets('el calendario se abre dentro de la tarjeta, sin otra pantalla', (tester) async {
       final repo = _RepoFalso();
       await _abrir(tester, repo);
