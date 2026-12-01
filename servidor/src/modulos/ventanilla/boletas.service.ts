@@ -169,8 +169,8 @@ const CAMPOS_PRESTAMO_BOLETA =
   'activo_id, codigo, folio, dias_prestamo, prestado_en, fecha_prevista, custodio, estado';
 
 // HU11: exportación del historial. Mismo RPC que el listado, sin paginar y con
-// un tope para no construir un archivo desmedido. La estructura sigue la plantilla
-// de importación: una fila por material, solo materiales (sin equipos).
+// un tope para no construir un archivo desmedido. Exporta una fila por material
+// (o una fila con material vacío si la boleta no tiene materiales).
 export const LIMITE_EXPORTACION_BOLETAS = 1000;
 export const TIPO_CONTENIDO_XLSX =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -179,6 +179,7 @@ export const CABECERAS_EXPORTACION_HISTORIAL = [
   'fecha',
   'solicitante',
   'dependencia',
+  'supervisor',
   'código de material',
   'cantidad',
   'almacén',
@@ -190,12 +191,15 @@ interface FilaHistorialExportacion {
   solicitante_nombre: string;
   dependencia: string | null;
   entregado_en: string | null;
+  autorizo_nombre: string | null;
   total_resultados: number | string;
 }
 
 interface MaterialExportacion {
   codigo: string;
   almacen: string | null;
+  presentacion: string | null;
+  unidad: string | null;
   cantidad: number | string;
 }
 
@@ -453,13 +457,15 @@ export class BoletasService {
 
     for (const fila of filas) {
       const materiales = materialesPorBoleta.get(Number(fila.boleta_id)) ?? [];
-      const fecha = this.fechaExportacion(fila.entregado_en);
+      const fecha = this.fechaHoraExportacion(fila.entregado_en);
+      const supervisor = fila.autorizo_nombre ?? '';
       if (materiales.length === 0) {
         hoja.addRow([
           fila.folio,
           fecha,
           fila.solicitante_nombre,
           fila.dependencia ?? '',
+          supervisor,
           '',
           '',
           '',
@@ -472,8 +478,9 @@ export class BoletasService {
           fecha,
           fila.solicitante_nombre,
           fila.dependencia ?? '',
+          supervisor,
           material.codigo,
-          Number(material.cantidad),
+          this.cantidadConUnidad(material),
           material.almacen ?? '',
         ]);
       }
@@ -490,19 +497,19 @@ export class BoletasService {
     });
     hoja.columns = [
       { width: 22 },
-      { width: 14 },
+      { width: 18 },
       { width: 28 },
       { width: 24 },
+      { width: 24 },
       { width: 22 },
-      { width: 12 },
+      { width: 18 },
       { width: 24 },
     ];
     hoja.views = [{ state: 'frozen', ySplit: 1 }];
 
     return {
       archivo: Buffer.from(await libro.xlsx.writeBuffer()),
-      // Viene de count(*) over () en la RPC: total de boletas que coinciden,
-      // aunque no todas tengan materiales.
+      // Viene de count(*) over () en la RPC: total de boletas que coinciden.
       total: filas.length > 0 ? Number(filas[0].total_resultados) : 0,
     };
   }
@@ -529,11 +536,25 @@ export class BoletasService {
     return materialesPorBoleta;
   }
 
-  private fechaExportacion(entregadoEn: string | null): string {
+  private fechaHoraExportacion(entregadoEn: string | null): string {
     if (!entregadoEn) return '';
     const fecha = new Date(entregadoEn);
     if (Number.isNaN(fecha.getTime())) return '';
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Hermosillo' }).format(fecha);
+    return new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'America/Hermosillo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(fecha);
+  }
+
+  private cantidadConUnidad(material: MaterialExportacion): string {
+    const cantidad = Number(material.cantidad);
+    const unidad = material.presentacion ?? material.unidad ?? '';
+    return unidad ? `${cantidad} ${unidad}` : String(cantidad);
   }
 
   // HU11 (AI-73): detalle completo de una boleta desde vista_detalle_boleta (AI-70).

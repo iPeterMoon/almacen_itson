@@ -1459,6 +1459,7 @@ describe('BoletasService', () => {
           concepto: 'Jabón líquido',
           almacen: 'Almacén 1',
           presentacion: 'Medio litro',
+          unidad: 'Litro',
           cantidad: 2,
         },
       ],
@@ -1474,7 +1475,7 @@ describe('BoletasService', () => {
         hoja: hoja!,
         filas: hoja!.rowCount,
         valores: (fila: number) =>
-          [1, 2, 3, 4, 5, 6, 7].map((columna) => hoja!.getCell(fila, columna).text),
+          [1, 2, 3, 4, 5, 6, 7, 8].map((columna) => hoja!.getCell(fila, columna).text),
       };
     }
 
@@ -1506,17 +1507,19 @@ describe('BoletasService', () => {
         'fecha',
         'solicitante',
         'dependencia',
+        'supervisor',
         'código de material',
         'cantidad',
         'almacén',
       ]);
       expect(valores(2)).toEqual([
         'BOL-2026-000007',
-        '2026-11-10',
+        '2026-11-10 11:00',
         'Miguel Ángel Ruiz',
         'SERVICIOS_GENERALES',
+        'Leonel Lares',
         'JAB-001',
-        '2',
+        '2 Medio litro',
         'Almacén 1',
       ]);
     });
@@ -1532,6 +1535,7 @@ describe('BoletasService', () => {
                 concepto: 'Jabón líquido',
                 almacen: 'Almacén 1',
                 presentacion: 'Medio litro',
+                unidad: 'Litro',
                 cantidad: 2,
               },
               {
@@ -1539,6 +1543,7 @@ describe('BoletasService', () => {
                 concepto: 'Papel higiénico',
                 almacen: 'Almacén 1',
                 presentacion: null,
+                unidad: 'Pieza',
                 cantidad: 5,
               },
             ],
@@ -1553,20 +1558,22 @@ describe('BoletasService', () => {
       expect(filas).toBe(3);
       expect(valores(2)).toEqual([
         'BOL-2026-000007',
-        '2026-11-10',
+        '2026-11-10 11:00',
         'Miguel Ángel Ruiz',
         'SERVICIOS_GENERALES',
+        'Leonel Lares',
         'JAB-001',
-        '2',
+        '2 Medio litro',
         'Almacén 1',
       ]);
       expect(valores(3)).toEqual([
         'BOL-2026-000007',
-        '2026-11-10',
+        '2026-11-10 11:00',
         'Miguel Ángel Ruiz',
         'SERVICIOS_GENERALES',
+        'Leonel Lares',
         'PAP-010',
-        '5',
+        '5 Pieza',
         'Almacén 1',
       ]);
     });
@@ -1584,9 +1591,10 @@ describe('BoletasService', () => {
       expect(filas).toBe(2);
       expect(valores(2)).toEqual([
         'BOL-2026-000007',
-        '2026-11-10',
+        '2026-11-10 11:00',
         'Miguel Ángel Ruiz',
         'SERVICIOS_GENERALES',
+        'Leonel Lares',
         '',
         '',
         '',
@@ -1644,6 +1652,7 @@ describe('BoletasService', () => {
         'fecha',
         'solicitante',
         'dependencia',
+        'supervisor',
         'código de material',
         'cantidad',
         'almacén',

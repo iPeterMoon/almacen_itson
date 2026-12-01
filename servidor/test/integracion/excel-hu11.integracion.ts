@@ -35,6 +35,7 @@ const CABECERA_EXPORTACION = [
   'fecha',
   'solicitante',
   'dependencia',
+  'supervisor',
   'código de material',
   'cantidad',
   'almacén',
@@ -584,37 +585,33 @@ describe('HU11: exportar e importar entregas en Excel (API + base de pruebas)', 
 
       const filas1 = filasPorFolio.get(folioPlantilla1)!;
       expect(filas1).toHaveLength(2);
-      expect(filas1[0].slice(0, 4)).toEqual([
-        folioPlantilla1,
-        FECHA_ISO,
-        solicitanteA,
-        dependenciaA,
-      ]);
-      expect(filas1[1].slice(0, 4)).toEqual([
-        folioPlantilla1,
-        FECHA_ISO,
-        solicitanteA,
-        dependenciaA,
-      ]);
-      expect(filas1.map((fila) => fila.slice(4))).toEqual(
+      for (const fila of filas1) {
+        expect(fila[0]).toBe(folioPlantilla1);
+        expect(fila[1]).toMatch(/^2025-03-04 \d{2}:\d{2}$/);
+        expect(fila[2]).toBe(solicitanteA);
+        expect(fila[3]).toBe(dependenciaA);
+        expect(fila[4]).toBe(''); // sin supervisor
+      }
+      expect(filas1.map((fila) => [fila[5], fila[6].split(' ')[0], fila[7]])).toEqual(
         expect.arrayContaining([
           [productoA.codigo, '2', almacenNainari],
           [productoB.codigo, '3', almacenNainari],
         ]),
       );
+      for (const fila of filas1) {
+        expect(fila[6]).toMatch(/^\d+ .+/); // cantidad con unidad
+      }
 
       const filas2 = filasPorFolio.get(folioPlantilla2)!;
-      expect(filas2).toEqual([
-        [
-          folioPlantilla2,
-          FECHA_ISO,
-          solicitanteB,
-          dependenciaB,
-          productoA.codigo,
-          '1',
-          almacenNainari,
-        ],
-      ]);
+      expect(filas2).toHaveLength(1);
+      expect(filas2[0][0]).toBe(folioPlantilla2);
+      expect(filas2[0][1]).toMatch(/^2025-03-04 \d{2}:\d{2}$/);
+      expect(filas2[0][2]).toBe(solicitanteB);
+      expect(filas2[0][3]).toBe(dependenciaB);
+      expect(filas2[0][4]).toBe('');
+      expect(filas2[0][5]).toBe(productoA.codigo);
+      expect(filas2[0][6]).toMatch(/^1 .+/);
+      expect(filas2[0][7]).toBe(almacenNainari);
 
       // 2. Filtro de fechas con días escritos a mano (inclusivo, día de Hermosillo).
       const entre = (desde: string, hasta: string) =>
@@ -641,9 +638,9 @@ describe('HU11: exportar e importar entregas en Excel (API + base de pruebas)', 
       expect(hojaCentro.filas).toEqual([]);
     });
 
-    // La exportación ya trae la misma estructura que la plantilla de importación
-    // (materiales incluidos). Para reimportar en otro campus solo se ajusta el folio
-    // (único en toda la base) y el almacén al del campus destino.
+    // La exportación trae materiales, pero con formato de presentación (fecha HH:MM,
+    // cantidad con unidad y columna supervisor). Para reimportar se normalizan esos
+    // campos al formato que acepta la plantilla de importación.
     it('ida y vuelta: lo exportado de Náinari se reimporta en Centro con folio -C y conserva materiales y fecha', async () => {
       await asegurarImportacionBase();
       const filtro = `q=${encodeURIComponent(etiqueta)}`;
@@ -655,13 +652,13 @@ describe('HU11: exportar e importar entregas en Excel (API + base de pruebas)', 
       expect(hojaNainari.filas).toHaveLength(3);
 
       const filasParaCentro: FilaXlsx[] = hojaNainari.filas.map(
-        ([folio, fecha, solicitante, dependencia, codigoMaterial, cantidad]) => [
+        ([folio, fecha, solicitante, dependencia, _supervisor, codigoMaterial, cantidad]) => [
           `${folio}-C`,
-          fecha,
+          fecha.slice(0, 10),
           solicitante,
           dependencia,
           codigoMaterial,
-          Number(cantidad),
+          Number(cantidad.split(' ')[0]),
           almacenCentro,
         ],
       );
@@ -715,8 +712,8 @@ describe('HU11: exportar e importar entregas en Excel (API + base de pruebas)', 
         `${folioPlantilla2}-C`,
       ]);
       for (const fila of hojaCentro.filas) {
-        expect(fila[1]).toBe(FECHA_ISO);
-        expect(fila[6]).toBe(almacenCentro);
+        expect(fila[1]).toMatch(/^2025-03-04 \d{2}:\d{2}$/);
+        expect(fila[7]).toBe(almacenCentro);
       }
     });
   });

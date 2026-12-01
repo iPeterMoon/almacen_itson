@@ -1392,6 +1392,7 @@ describe('Ventanilla HU 6 (integración API → servicios)', () => {
               concepto: 'Jabón líquido',
               almacen: 'Almacén 1',
               presentacion: 'Medio litro',
+              unidad: 'Litro',
               cantidad: 2,
             },
           ],
@@ -1426,23 +1427,25 @@ describe('Ventanilla HU 6 (integración API → servicios)', () => {
     expect(hoja).toBeDefined();
     expect(hoja!.rowCount).toBe(2);
     const fila = (numero: number) =>
-      [1, 2, 3, 4, 5, 6, 7].map((columna) => hoja!.getCell(numero, columna).text);
+      [1, 2, 3, 4, 5, 6, 7, 8].map((columna) => hoja!.getCell(numero, columna).text);
     expect(fila(1)).toEqual([
       'folio',
       'fecha',
       'solicitante',
       'dependencia',
+      'supervisor',
       'código de material',
       'cantidad',
       'almacén',
     ]);
     expect(fila(2)).toEqual([
       'BOL-2026-000007',
-      '2026-11-10',
+      '2026-11-10 11:00',
       'Miguel Ángel Ruiz',
       'SERVICIOS_GENERALES',
+      'Leonel Lares',
       'JAB-001',
-      '2',
+      '2 Medio litro',
       'Almacén 1',
     ]);
   });
@@ -1464,11 +1467,12 @@ describe('Ventanilla HU 6 (integración API → servicios)', () => {
     const hoja = libro.getWorksheet('Entregas');
     expect(hoja!.rowCount).toBe(1);
     expect(hoja!.getCell(1, 1).text).toBe('folio');
-    expect([1, 2, 3, 4, 5, 6, 7].map((columna) => hoja!.getCell(1, columna).text)).toEqual([
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map((columna) => hoja!.getCell(1, columna).text)).toEqual([
       'folio',
       'fecha',
       'solicitante',
       'dependencia',
+      'supervisor',
       'código de material',
       'cantidad',
       'almacén',
