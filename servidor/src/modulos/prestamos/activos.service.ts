@@ -4,7 +4,7 @@ import { parsearErrorBase } from '../../comun/errores/error-negocio';
 import type { UsuarioAutenticado } from '../../comun/tipos/usuario-autenticado';
 import { SupabaseService } from '../../supabase/supabase.service';
 import { CacheActivosService } from './cache-activos.service';
-import { ListarActivosDto } from './dto/listar-activos.dto';
+import { estadosAFiltrar, ListarActivosDto } from './dto/listar-activos.dto';
 import { ValidarActivoDto } from './dto/validar-activo.dto';
 
 export interface Activo {
@@ -185,10 +185,10 @@ export class ActivosService {
     dto: ListarActivosDto,
   ) {
     let consulta = cliente.from('activos').select(CAMPOS, { count: 'exact' });
-    // soloPrestables es el atajo que usa la boleta; prevalece sobre estado para no
-    // enviar dos filtros contradictorios.
-    const estado = dto.soloPrestables ? 'DISPONIBLE' : dto.estado;
-    if (estado) consulta = consulta.eq('estado', estado);
+    // Un solo estado se pide con eq; varios (soloVigentes) con in.
+    const estados = estadosAFiltrar(dto);
+    if (estados.length === 1) consulta = consulta.eq('estado', estados[0]);
+    else if (estados.length > 1) consulta = consulta.in('estado', [...estados]);
     return consulta;
   }
 

@@ -23,7 +23,11 @@ class TrabajadoresFalso implements TrabajadoresRepositorio {
   var llamadas = 0;
 
   @override
-  Future<PaginaApi<Trabajador>> buscar({String? texto, int? pagina, int? limite}) async {
+  Future<PaginaApi<Trabajador>> buscar({
+    String? texto,
+    int? pagina,
+    int? limite,
+  }) async {
     llamadas++;
     ultimaConsulta = (texto: texto, pagina: pagina, limite: limite);
     return PaginaApi(
@@ -83,6 +87,29 @@ const sierraEnReparacion = Activo(
   ubicacion: 'E1F3',
 );
 
+// Activos fuera de uso que el buscador de la boleta no debe mostrar (AI-44).
+const pulidoraDeBaja = Activo(
+  id: 6,
+  codigo: '912402',
+  nombre: 'Pulidora orbital',
+  modelo: 'Makita BO5031',
+  numeroSerie: 'MK-778899',
+  estado: 'DE_BAJA',
+  almacen: 'Principal',
+  ubicacion: 'E1F4',
+);
+
+const generadorRobado = Activo(
+  id: 7,
+  codigo: '912403',
+  nombre: 'Generador portátil',
+  modelo: 'Honda EU22i',
+  numeroSerie: 'HN-112200',
+  estado: 'ROBO_EXTRAVIO',
+  almacen: 'Principal',
+  ubicacion: 'E1F5',
+);
+
 class ActivosFalso implements ActivosRepositorio {
   ActivosFalso({
     this.activos = const [taladro],
@@ -105,7 +132,10 @@ class ActivosFalso implements ActivosRepositorio {
   // Responde según el estado del activo: los prestados los tiene Mario Acosta hasta
   // el 19/10/2026 (18:00 UTC = 11:00 a.m. en Hermosillo).
   @override
-  Future<ValidacionActivoApi> validar({required String codigo, int? trabajadorId}) async {
+  Future<ValidacionActivoApi> validar({
+    required String codigo,
+    int? trabajadorId,
+  }) async {
     validaciones.add((codigo: codigo, trabajadorId: trabajadorId));
     if (errorAlValidar != null) throw errorAlValidar!;
     final activo = activos.firstWhere((a) => a.codigo == codigo);
@@ -113,20 +143,43 @@ class ActivosFalso implements ActivosRepositorio {
     return ValidacionActivoApi(
       activo: activo,
       prestable: activo.estado == 'DISPONIBLE',
-      motivo: activo.estado == 'DISPONIBLE' ? null : (prestado ? 'PRESTADO' : 'NO_DISPONIBLE'),
+      motivo: activo.estado == 'DISPONIBLE'
+          ? null
+          : (prestado ? 'PRESTADO' : 'NO_DISPONIBLE'),
       custodio: prestado ? 'Mario Acosta' : null,
       fechaPrevista: prestado ? '2026-10-19T18:00:00.000Z' : null,
       prestadoEn: prestado ? '2026-10-17T15:57:00.000Z' : null,
       solicitanteConVencido: conVencido && trabajadorId != null,
     );
   }
-  ({String? texto, String? estado, int? pagina, int? limite})? ultimaConsulta;
+
+  ({
+    String? texto,
+    String? estado,
+    bool? soloVigentes,
+    int? pagina,
+    int? limite,
+  })?
+  ultimaConsulta;
   var llamadas = 0;
 
   @override
-  Future<PaginaApi<Activo>> buscar({String? texto, String? estado, int? pagina, int? limite, bool? soloPrestables}) async {
+  Future<PaginaApi<Activo>> buscar({
+    String? texto,
+    String? estado,
+    int? pagina,
+    int? limite,
+    bool? soloPrestables,
+    bool? soloVigentes,
+  }) async {
     llamadas++;
-    ultimaConsulta = (texto: texto, estado: estado, pagina: pagina, limite: limite);
+    ultimaConsulta = (
+      texto: texto,
+      estado: estado,
+      soloVigentes: soloVigentes,
+      pagina: pagina,
+      limite: limite,
+    );
     if (error != null) throw error!;
     return PaginaApi(
       datos: activos,

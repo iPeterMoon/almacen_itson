@@ -80,6 +80,15 @@ describe('CacheActivosService', () => {
     expect(cargar).toHaveBeenCalledTimes(1);
   });
 
+  it('soloVigentes no comparte respuesta con soloPrestables ni con la búsqueda sin filtro', async () => {
+    await cache.buscar(ALMACENISTA_NAINARI, { texto: 'tal' }, cargar);
+    await cache.buscar(ALMACENISTA_NAINARI, { texto: 'tal', soloPrestables: true }, cargar);
+    await cache.buscar(ALMACENISTA_NAINARI, { texto: 'tal', soloVigentes: true }, cargar);
+    await cache.buscar(ALMACENISTA_NAINARI, { texto: 'tal', soloVigentes: true }, cargar);
+
+    expect(cargar).toHaveBeenCalledTimes(3);
+  });
+
   it('la página y el límite por defecto valen igual que si se mandan', async () => {
     await cache.buscar(ALMACENISTA_NAINARI, DISPONIBLES, cargar);
     await cache.buscar(ALMACENISTA_NAINARI, { ...DISPONIBLES, pagina: 1, limite: 8 }, cargar);
