@@ -111,37 +111,44 @@ class _HistorialEntregasPageState extends ConsumerState<HistorialEntregasPage> {
                   titulo: 'Historial de entregas',
                   subtitulo: 'Registro de entregas de material y/o equipos.',
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    ValueListenableBuilder(
-                      valueListenable: _campo,
-                      builder: (context, valor, _) => TextField(
-                        controller: _campo,
-                        inputFormatters: [_caracteresBusqueda, LengthLimitingTextInputFormatter(100)],
-                        onChanged: _buscar,
-                        textInputAction: TextInputAction.search,
-                        decoration: InputDecoration(
-                          hintText: 'Buscar por solicitante o folio',
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (valor.text.isNotEmpty)
-                                IconButton(
-                                  tooltip: 'Borrar búsqueda',
-                                  onPressed: _limpiar,
-                                  icon: const Icon(Icons.close),
-                                ),
-                              IconButton(
-                                tooltip: 'Filtrar por fecha',
-                                onPressed: () => setState(() => _editandoFecha ??= 0),
-                                icon: const Icon(Icons.calendar_month_outlined),
+                    // El buscador y, a su lado, el botón del filtro de fechas (AI-93: va
+                    // fuera del campo). Los dos tienen la misma altura.
+                    IntrinsicHeight(
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Expanded(
+                          child: ValueListenableBuilder(
+                            valueListenable: _campo,
+                            builder: (context, valor, _) => TextField(
+                              controller: _campo,
+                              inputFormatters: [
+                                _caracteresBusqueda,
+                                LengthLimitingTextInputFormatter(100),
+                              ],
+                              onChanged: _buscar,
+                              textInputAction: TextInputAction.search,
+                              decoration: InputDecoration(
+                                hintText: 'Buscar por solicitante o folio',
+                                prefixIcon: const Icon(Icons.search),
+                                suffixIcon: valor.text.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        tooltip: 'Borrar búsqueda',
+                                        onPressed: _limpiar,
+                                        icon: const Icon(Icons.close),
+                                      ),
                               ),
-                            ],
+                            ),
                           ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        _BotonFiltroFechas(
+                          activo: notifier.hayFechas,
+                          onPressed: () => setState(() => _editandoFecha ??= 0),
+                        ),
+                      ]),
                     ),
-                    // El selector vive en esta tarjeta: el icono del buscador abre el
-                    // calendario debajo, sin navegar a otra pantalla ni mostrar un diálogo.
+                    // El selector vive en esta tarjeta: el botón del calendario lo abre
+                    // debajo, sin navegar a otra pantalla ni mostrar un diálogo.
                     if (notifier.hayFechas) ...[
                       const SizedBox(height: 8),
                       Row(children: [
@@ -231,6 +238,34 @@ class _HistorialEntregasPageState extends ConsumerState<HistorialEntregasPage> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Botón del filtro de fechas, al lado del buscador (AI-93). Abre el calendario de
+/// la tarjeta. Con un rango aplicado se pinta del color primario para que se note
+/// que la tabla está filtrada por fecha.
+class _BotonFiltroFechas extends StatelessWidget {
+  const _BotonFiltroFechas({required this.activo, required this.onPressed});
+
+  final bool activo;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Filtrar por fecha',
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          minimumSize: const Size(48, 48),
+          foregroundColor: activo ? Colores.primario : Colores.texto,
+          backgroundColor: activo ? Colores.primario.withValues(alpha: 0.08) : Colors.white,
+          side: BorderSide(color: activo ? Colores.primario : Colores.bordeCampo),
+        ),
+        child: const Icon(Icons.calendar_month_outlined),
       ),
     );
   }
