@@ -449,8 +449,14 @@ void main() {
       expect(repo.desdes.last, desde);
       expect(repo.hastas.last, hasta);
       expect(repo.paginasPedidas.last, 1);
-      expect(find.widgetWithText(OutlinedButton, formato(desde)), findsOneWidget);
-      expect(find.widgetWithText(OutlinedButton, formato(hasta)), findsOneWidget);
+      final etiquetaDesde = formato(desde);
+      final etiquetaHasta = formato(hasta);
+      if (etiquetaDesde == etiquetaHasta) {
+        expect(find.widgetWithText(OutlinedButton, etiquetaDesde), findsNWidgets(2));
+      } else {
+        expect(find.widgetWithText(OutlinedButton, etiquetaDesde), findsOneWidget);
+        expect(find.widgetWithText(OutlinedButton, etiquetaHasta), findsOneWidget);
+      }
     });
 
     testWidgets('quitar el filtro de fecha vuelve al historial completo', (tester) async {
