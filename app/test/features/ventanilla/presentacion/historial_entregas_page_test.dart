@@ -400,6 +400,8 @@ void main() {
     testWidgets('el calendario se abre dentro de la tarjeta, sin otra pantalla', (tester) async {
       final repo = _RepoFalso();
       await _abrir(tester, repo);
+      final hoy = DateTime.now();
+      final dia = DateTime(hoy.year, hoy.month, 1);
 
       await tester.tap(find.byTooltip('Filtrar por fecha'));
       await tester.pumpAndSettle();
@@ -408,11 +410,11 @@ void main() {
       expect(find.byType(HistorialEntregasPage), findsOneWidget);
 
       await tester.tap(
-          find.descendant(of: find.byType(CalendarDatePicker), matching: find.text('15')));
+          find.descendant(of: find.byType(CalendarDatePicker), matching: find.text('1')));
       await tester.pumpAndSettle();
 
       expect(find.byType(CalendarDatePicker), findsNothing);
-      expect(repo.desdes.last, DateTime(2026, 11, 15));
+      expect(repo.desdes.last, dia);
       expect(repo.hastas.last, isNull, reason: 'falta elegir el segundo extremo');
     });
 
@@ -420,26 +422,35 @@ void main() {
         (tester) async {
       final repo = _RepoFalso();
       await _abrir(tester, repo);
+      final hoy = DateTime.now();
+      final desde = DateTime(hoy.year, hoy.month, 1);
+      final hastaDia = hoy.day >= 2 ? 2 : 1;
+      final hasta = DateTime(hoy.year, hoy.month, hastaDia);
+      String formato(DateTime f) =>
+          '${f.day.toString().padLeft(2, '0')}/'
+          '${f.month.toString().padLeft(2, '0')}/${f.year}';
+
       await tester.tap(find.text('Siguiente'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byTooltip('Filtrar por fecha'));
       await tester.pumpAndSettle();
       await tester.tap(
-          find.descendant(of: find.byType(CalendarDatePicker), matching: find.text('10')));
+          find.descendant(of: find.byType(CalendarDatePicker), matching: find.text('1')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.widgetWithText(OutlinedButton, 'Hasta'));
       await tester.pumpAndSettle();
       await tester.tap(
-          find.descendant(of: find.byType(CalendarDatePicker), matching: find.text('20')));
+          find.descendant(
+              of: find.byType(CalendarDatePicker), matching: find.text('$hastaDia')));
       await tester.pumpAndSettle();
 
-      expect(repo.desdes.last, DateTime(2026, 11, 10));
-      expect(repo.hastas.last, DateTime(2026, 11, 20));
+      expect(repo.desdes.last, desde);
+      expect(repo.hastas.last, hasta);
       expect(repo.paginasPedidas.last, 1);
-      expect(find.widgetWithText(OutlinedButton, '10/11/2026'), findsOneWidget);
-      expect(find.widgetWithText(OutlinedButton, '20/11/2026'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, formato(desde)), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, formato(hasta)), findsOneWidget);
     });
 
     testWidgets('quitar el filtro de fecha vuelve al historial completo', (tester) async {
