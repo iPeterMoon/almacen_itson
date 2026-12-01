@@ -30,7 +30,16 @@ const CODIGO_MATERIAL_PREFERIDO = 'BOL-001';
 
 // Valores esperados escritos a mano: si el código bajo prueba cambia, la prueba debe fallar.
 const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const CABECERA_EXPORTACION = ['folio', 'solicitante', 'dependencia', 'fecha y hora', 'supervisor'];
+const CABECERA_EXPORTACION = [
+  'folio',
+  'fecha',
+  'solicitante',
+  'dependencia',
+  'supervisor',
+  'código de material',
+  'cantidad',
+  'almacén',
+];
 const COLUMNAS_PLANTILLA = [
   'folio',
   'fecha',
@@ -549,7 +558,7 @@ describe('HU11: exportar e importar entregas en Excel (API + base de pruebas)', 
       expect((await buscarEnHistorial(nainari.token, folioInexistenteValido)).total).toBe(0);
     });
 
-    it('al exportar, el .xlsx se abre, trae los encabezados esperados y solo las boletas del filtro y del campus', async () => {
+    it('al exportar, el .xlsx se abre, trae la plantilla con materiales y solo las boletas del filtro y del campus', async () => {
       await asegurarImportacionBase();
       const filtro = `q=${encodeURIComponent(etiqueta)}`;
 
@@ -559,28 +568,57 @@ describe('HU11: exportar e importar entregas en Excel (API + base de pruebas)', 
       expect(res.headers['content-disposition']).toMatch(
         /^attachment; filename="historial-entregas-\d{4}-\d{2}-\d{2}\.xlsx"$/,
       );
+      // Total de boletas que coinciden; las filas son por material.
       expect(res.headers['x-total-resultados']).toBe('2');
 
       const hoja = await leerXlsx(res.body as Buffer);
-      expect(hoja.nombreHoja).toBe('Historial');
+      expect(hoja.nombreHoja).toBe('Entregas');
       expect(hoja.cabecera).toEqual(CABECERA_EXPORTACION);
-      expect(hoja.filas).toHaveLength(2);
+      expect(hoja.filas).toHaveLength(3);
 
-      const porFolio = new Map(hoja.filas.map((fila) => [fila[0], fila]));
-      const fila1 = porFolio.get(folioPlantilla1)!;
-      const fila2 = porFolio.get(folioPlantilla2)!;
-      expect(fila1.slice(1, 3)).toEqual([solicitanteA, dependenciaA]);
-      expect(fila2.slice(1, 3)).toEqual([solicitanteB, dependenciaB]);
-      expect(fechaEnHermosillo(fila1[3])).toBe(FECHA_ISO);
-      expect(fechaEnHermosillo(fila2[3])).toBe(FECHA_ISO);
-      expect(fila1[4]).toBe(''); // sin supervisor
+      const filasPorFolio = new Map<string, string[][]>();
+      for (const fila of hoja.filas) {
+        const grupo = filasPorFolio.get(fila[0]) ?? [];
+        grupo.push(fila);
+        filasPorFolio.set(fila[0], grupo);
+      }
+
+      const filas1 = filasPorFolio.get(folioPlantilla1)!;
+      expect(filas1).toHaveLength(2);
+      for (const fila of filas1) {
+        expect(fila[0]).toBe(folioPlantilla1);
+        expect(fila[1]).toMatch(/^2025-03-04 \d{2}:\d{2}$/);
+        expect(fila[2]).toBe(solicitanteA);
+        expect(fila[3]).toBe(dependenciaA);
+        expect(fila[4]).toBe(''); // sin supervisor
+      }
+      expect(filas1.map((fila) => [fila[5], fila[6].split(' ')[0], fila[7]])).toEqual(
+        expect.arrayContaining([
+          [productoA.codigo, '2', almacenNainari],
+          [productoB.codigo, '3', almacenNainari],
+        ]),
+      );
+      for (const fila of filas1) {
+        expect(fila[6]).toMatch(/^\d+ .+/); // cantidad con unidad
+      }
+
+      const filas2 = filasPorFolio.get(folioPlantilla2)!;
+      expect(filas2).toHaveLength(1);
+      expect(filas2[0][0]).toBe(folioPlantilla2);
+      expect(filas2[0][1]).toMatch(/^2025-03-04 \d{2}:\d{2}$/);
+      expect(filas2[0][2]).toBe(solicitanteB);
+      expect(filas2[0][3]).toBe(dependenciaB);
+      expect(filas2[0][4]).toBe('');
+      expect(filas2[0][5]).toBe(productoA.codigo);
+      expect(filas2[0][6]).toMatch(/^1 .+/);
+      expect(filas2[0][7]).toBe(almacenNainari);
 
       // 2. Filtro de fechas con días escritos a mano (inclusivo, día de Hermosillo).
       const entre = (desde: string, hasta: string) =>
         exportar(nainari.token, `?${filtro}&desde=${desde}&hasta=${hasta}`);
       const mismoDia = await responder(200, entre(FECHA_ISO, FECHA_ISO));
       expect(mismoDia.headers['x-total-resultados']).toBe('2');
-      expect((await leerXlsx(mismoDia.body as Buffer)).filas).toHaveLength(2);
+      expect((await leerXlsx(mismoDia.body as Buffer)).filas).toHaveLength(3);
 
       // El día anterior no las incluye: si la fecha se guardara en UTC, sí las traería.
       const diaAnterior = await responder(200, entre('2025-03-03', '2025-03-03'));
@@ -600,27 +638,27 @@ describe('HU11: exportar e importar entregas en Excel (API + base de pruebas)', 
       expect(hojaCentro.filas).toEqual([]);
     });
 
-    // La exportación solo trae folio, solicitante, dependencia, fecha y supervisor: no trae
-    // materiales ni almacén, que la plantilla exige. Y el folio es único en toda la base.
-    // Por eso la ida y vuelta completa no existe: aquí se completan los materiales con
-    // productoA × 1 y los folios llevan el sufijo -C.
-    it('ida y vuelta: lo exportado de Náinari se reimporta en Centro con folio -C y conserva solicitante, dependencia y fecha', async () => {
+    // La exportación trae materiales, pero con formato de presentación (fecha HH:MM,
+    // cantidad con unidad y columna supervisor). Para reimportar se normalizan esos
+    // campos al formato que acepta la plantilla de importación.
+    it('ida y vuelta: lo exportado de Náinari se reimporta en Centro con folio -C y conserva materiales y fecha', async () => {
       await asegurarImportacionBase();
       const filtro = `q=${encodeURIComponent(etiqueta)}`;
       expect((await buscarEnHistorial(centro.token, etiqueta)).total).toBe(0);
 
       const exportado = await responder(200, exportar(nainari.token, `?${filtro}`));
       const hojaNainari = await leerXlsx(exportado.body as Buffer);
-      expect(hojaNainari.filas).toHaveLength(2);
+      expect(hojaNainari.cabecera).toEqual(CABECERA_EXPORTACION);
+      expect(hojaNainari.filas).toHaveLength(3);
 
       const filasParaCentro: FilaXlsx[] = hojaNainari.filas.map(
-        ([folio, solicitante, dependencia, fechaHora]) => [
+        ([folio, fecha, solicitante, dependencia, _supervisor, codigoMaterial, cantidad]) => [
           `${folio}-C`,
-          fechaEnHermosillo(fechaHora),
+          fecha.slice(0, 10),
           solicitante,
           dependencia,
-          productoA.codigo,
-          1,
+          codigoMaterial,
+          Number(cantidad.split(' ')[0]),
           almacenCentro,
         ],
       );
@@ -630,33 +668,52 @@ describe('HU11: exportar e importar entregas en Excel (API + base de pruebas)', 
       );
       expect(resImportar.body).toEqual({ importadas: 2, errores: [] });
 
-      // Cada boleta reimportada conserva solicitante, dependencia, fecha y cantidad.
+      // Cada boleta reimportada conserva solicitante, dependencia, fecha y materiales.
       const historialCentro = await buscarEnHistorial(centro.token, etiqueta);
       expect(historialCentro.total).toBe(2);
-      for (const [folio, solicitante, dependencia] of hojaNainari.filas) {
+      for (const folio of [folioPlantilla1, folioPlantilla2]) {
         const copia = historialCentro.datos.find((b) => b.folio === `${folio}-C`);
-        expect(copia).toMatchObject({ solicitanteNombre: solicitante, dependencia });
+        expect(copia).toBeDefined();
         expect(fechaEnHermosillo(copia!.entregadoEn!)).toBe(FECHA_ISO);
-
-        const detalle = await responder(200, get(centro.token, `/boletas/${copia!.id}/detalle`));
-        expect((detalle.body as RespuestaDetalle).materiales).toEqual([
-          expect.objectContaining({
-            codigo: productoA.codigo,
-            cantidad: 1,
-            almacen: almacenCentro,
-          }),
-        ]);
       }
 
-      // Al exportar de nuevo desde Centro salen los mismos folios (con -C) y la misma fecha.
+      const copia1 = historialCentro.datos.find((b) => b.folio === `${folioPlantilla1}-C`)!;
+      const detalle1 = await responder(200, get(centro.token, `/boletas/${copia1.id}/detalle`));
+      expect((detalle1.body as RespuestaDetalle).materiales).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            codigo: productoA.codigo,
+            cantidad: 2,
+            almacen: almacenCentro,
+          }),
+          expect.objectContaining({
+            codigo: productoB.codigo,
+            cantidad: 3,
+            almacen: almacenCentro,
+          }),
+        ]),
+      );
+
+      const copia2 = historialCentro.datos.find((b) => b.folio === `${folioPlantilla2}-C`)!;
+      const detalle2 = await responder(200, get(centro.token, `/boletas/${copia2.id}/detalle`));
+      expect((detalle2.body as RespuestaDetalle).materiales).toEqual([
+        expect.objectContaining({ codigo: productoA.codigo, cantidad: 1, almacen: almacenCentro }),
+      ]);
+
+      // Al exportar de nuevo desde Centro salen los mismos folios (con -C) y la misma estructura.
       const exportadoCentro = await responder(200, exportar(centro.token, `?${filtro}`));
       expect(exportadoCentro.headers['x-total-resultados']).toBe('2');
       const hojaCentro = await leerXlsx(exportadoCentro.body as Buffer);
-      expect(hojaCentro.filas.map((fila) => fila[0]).sort()).toEqual(
-        hojaNainari.filas.map((fila) => `${fila[0]}-C`).sort(),
-      );
+      expect(hojaCentro.cabecera).toEqual(CABECERA_EXPORTACION);
+      expect(hojaCentro.filas).toHaveLength(3);
+      expect(hojaCentro.filas.map((fila) => fila[0]).sort()).toEqual([
+        `${folioPlantilla1}-C`,
+        `${folioPlantilla1}-C`,
+        `${folioPlantilla2}-C`,
+      ]);
       for (const fila of hojaCentro.filas) {
-        expect(fechaEnHermosillo(fila[3])).toBe(FECHA_ISO);
+        expect(fila[1]).toMatch(/^2025-03-04 \d{2}:\d{2}$/);
+        expect(fila[7]).toBe(almacenCentro);
       }
     });
   });
