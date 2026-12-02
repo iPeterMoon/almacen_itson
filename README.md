@@ -56,6 +56,19 @@ La búsqueda de materiales para la boleta se expone en `servidor/src/modulos/cat
 | ------ | ----------------------------- | ------------------------------------------------------------------------ |
 | `GET`  | `/api/v1/catalogo/productos`  | Busca por código, nombre o alias (`texto`, 2 a 100 caracteres) solo productos con existencia en los campus del usuario; `limite` 8 por defecto, máximo 50 |
 
+## API de alertas
+
+Los avisos de préstamos vencidos se exponen en
+`servidor/src/modulos/alertas/`:
+
+| Método  | Ruta                              | Qué hace                                                                 |
+| ------- | --------------------------------- | ------------------------------------------------------------------------ |
+| `GET`   | `/api/v1/notificaciones`          | Genera una vez al día los avisos de préstamos vencidos de los campus del usuario y devuelve los no leídos con su conteo (`noLeidas`) |
+| `PATCH` | `/api/v1/notificaciones/leidas`   | Marca como leído un aviso (`{ "id": 12 }`) o todos los no leídos si se omite el body; devuelve `actualizadas` y el conteo restante |
+
+Ambas requieren `Authorization: Bearer <token>`. La base (`obtener_notificaciones` y RLS)
+decide qué está vencido y limita los avisos al usuario autenticado.
+
 ## API de listas para la boleta
 
 Las listas de selección del flujo de ventanilla. Todas son de solo lectura y la base (RLS) las
