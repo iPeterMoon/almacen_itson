@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:signature/signature.dart' show Point;
 
 import '../../../core/errores/error_negocio.dart';
 import '../../../core/validacion/sin_emojis.dart';
@@ -28,6 +30,8 @@ class EntregaState {
     this.activos = const [],
     this.firmaEntrega,
     this.firmaRecibe,
+    this.trazosEntrega = const [],
+    this.trazosRecibe = const [],
     this.enviando = false,
     this.error,
     this.stockInsuficiente,
@@ -48,6 +52,10 @@ class EntregaState {
   final List<ItemActivo> activos;
   final Uint8List? firmaEntrega;
   final Uint8List? firmaRecibe;
+  // Trazos de cada firma: al volver a la confirmación el lienzo se redibuja con ellos
+  // (el PNG solo sirve para mandarlo al servidor).
+  final List<Point> trazosEntrega;
+  final List<Point> trazosRecibe;
   final bool enviando;
   final String? error;
   final StockInsuficiente? stockInsuficiente;
@@ -69,6 +77,8 @@ class EntregaState {
     List<ItemActivo>? activos,
     Object? firmaEntrega = _sin,
     Object? firmaRecibe = _sin,
+    List<Point>? trazosEntrega,
+    List<Point>? trazosRecibe,
     bool? enviando,
     Object? error = _sin,
     Object? stockInsuficiente = _sin,
@@ -76,9 +86,11 @@ class EntregaState {
     Object? validandoActivo = _sin,
     bool? solicitanteConVencido,
   }) {
-    return EntregaState(
+    final siguiente = EntregaState(
       paso: paso ?? this.paso,
-      solicitante: identical(solicitante, _sin) ? this.solicitante : solicitante as Solicitante?,
+      solicitante: identical(solicitante, _sin)
+          ? this.solicitante
+          : solicitante as Solicitante?,
       sinRegistro: sinRegistro ?? this.sinRegistro,
       nombreSinRegistro: nombreSinRegistro ?? this.nombreSinRegistro,
       unidadSinRegistro: unidadSinRegistro ?? this.unidadSinRegistro,
@@ -86,21 +98,99 @@ class EntregaState {
       numeroSolicitud: numeroSolicitud ?? this.numeroSolicitud,
       materiales: materiales ?? this.materiales,
       activos: activos ?? this.activos,
-      firmaEntrega: identical(firmaEntrega, _sin) ? this.firmaEntrega : firmaEntrega as Uint8List?,
-      firmaRecibe: identical(firmaRecibe, _sin) ? this.firmaRecibe : firmaRecibe as Uint8List?,
+      firmaEntrega: identical(firmaEntrega, _sin)
+          ? this.firmaEntrega
+          : firmaEntrega as Uint8List?,
+      firmaRecibe: identical(firmaRecibe, _sin)
+          ? this.firmaRecibe
+          : firmaRecibe as Uint8List?,
+      trazosEntrega: trazosEntrega ?? this.trazosEntrega,
+      trazosRecibe: trazosRecibe ?? this.trazosRecibe,
       enviando: enviando ?? this.enviando,
       error: identical(error, _sin) ? this.error : error as String?,
       stockInsuficiente: identical(stockInsuficiente, _sin)
           ? this.stockInsuficiente
           : stockInsuficiente as StockInsuficiente?,
-      resumen: identical(resumen, _sin) ? this.resumen : resumen as ResumenEntrega?,
-      validandoActivo:
-          identical(validandoActivo, _sin) ? this.validandoActivo : validandoActivo as String?,
-      solicitanteConVencido: solicitanteConVencido ?? this.solicitanteConVencido,
+      resumen: identical(resumen, _sin)
+          ? this.resumen
+          : resumen as ResumenEntrega?,
+      validandoActivo: identical(validandoActivo, _sin)
+          ? this.validandoActivo
+          : validandoActivo as String?,
+      solicitanteConVencido:
+          solicitanteConVencido ?? this.solicitanteConVencido,
+    );
+    // Quien pide un cambio de firma explícito (firmar o limpiar) decide; si no, las
+    // firmas se conservan salvo que cambie lo que firmaron (ver _firmasVigentes).
+    final cambiaFirmas =
+        !identical(firmaEntrega, _sin) || !identical(firmaRecibe, _sin);
+    return cambiaFirmas ? siguiente : siguiente._firmasVigentes(this);
+  }
+
+  /// AI-32: las firmas solo se borran si cambia lo que se firmó.
+  /// - Si cambian los materiales o los equipos de la boleta (agregar, quitar, cantidad,
+  ///   unidad, días, marca de entregado, comentario o motivo), se borran las dos.
+  /// - Si cambia quién recibe (otro solicitante u otro nombre), se borra solo la firma
+  ///   de quien recibe: no puede quedar a nombre de otra persona.
+  /// Ir y volver entre pasos sin cambios las conserva. Excepción: "Ajustar a lo
+  /// disponible" (Escenario 6) las conserva a propósito (ver ajustarAStock).
+  EntregaState _firmasVigentes(EntregaState anterior) {
+    final firmaEntregaVigente =
+        anterior.firmaEntrega != null || anterior.trazosEntrega.isNotEmpty;
+    final firmaRecibeVigente =
+        anterior.firmaRecibe != null || anterior.trazosRecibe.isNotEmpty;
+    if (!firmaEntregaVigente && !firmaRecibeVigente) return this;
+
+    final cambiaBoleta =
+        !identical(materiales, anterior.materiales) ||
+            !identical(activos, anterior.activos)
+        ? !listEquals(_contenidoFirmado, anterior._contenidoFirmado)
+        : false;
+    final cambiaReceptor = recibidoPor != anterior.recibidoPor;
+    if (!cambiaBoleta && !cambiaReceptor) return this;
+
+    return EntregaState(
+      paso: paso,
+      solicitante: solicitante,
+      sinRegistro: sinRegistro,
+      nombreSinRegistro: nombreSinRegistro,
+      unidadSinRegistro: unidadSinRegistro,
+      autorizoNombre: autorizoNombre,
+      numeroSolicitud: numeroSolicitud,
+      materiales: materiales,
+      activos: activos,
+      firmaEntrega: cambiaBoleta ? null : firmaEntrega,
+      trazosEntrega: cambiaBoleta ? const [] : trazosEntrega,
+      firmaRecibe: null,
+      trazosRecibe: const [],
+      enviando: enviando,
+      error: error,
+      stockInsuficiente: stockInsuficiente,
+      resumen: resumen,
+      validandoActivo: validandoActivo,
+      solicitanteConVencido: solicitanteConVencido,
     );
   }
 
-  String get recibidoPor => sinRegistro ? nombreSinRegistro.trim() : (solicitante?.nombre ?? '');
+  // Lo que se firma de cada partida. Los registros (tuplas) de Dart se comparan por
+  // valor, así que dos listas con el mismo contenido son iguales aunque sean copias.
+  List<Object?> get _contenidoFirmado => [
+    for (final m in materiales)
+      (
+        m.material.codigo,
+        m.cantidad,
+        m.unidad,
+        m.entregado,
+        m.comentario,
+        m.motivoExcepcion?.motivo,
+        m.motivoExcepcion?.detalleOtro,
+      ),
+    for (final a in activos)
+      (a.activo.codigo, a.dias, a.entregado, a.comentario),
+  ];
+
+  String get recibidoPor =>
+      sinRegistro ? nombreSinRegistro.trim() : (solicitante?.nombre ?? '');
 
   int get totalPartidas => materiales.length + activos.length;
 
@@ -112,16 +202,19 @@ class EntregaState {
       autorizoNombre.trim().isEmpty ? const [] : [autorizoNombre.trim()];
 
   bool puedeAvanzar() => switch (paso) {
-        0 => sinRegistro
-            ? nombreSinRegistro.trim().isNotEmpty && unidadSinRegistro.trim().isNotEmpty
-            : solicitante != null,
-        // HU8: toda herramienta necesita al menos 1 día de préstamo.
-        1 => totalPartidas > 0 && !hayDiasInvalidos,
-        2 => materiales.any((m) => m.entregado) || activos.any((a) => a.entregado),
-        _ => false,
-      };
+    0 =>
+      sinRegistro
+          ? nombreSinRegistro.trim().isNotEmpty &&
+                unidadSinRegistro.trim().isNotEmpty
+          : solicitante != null,
+    // HU8: toda herramienta necesita al menos 1 día de préstamo.
+    1 => totalPartidas > 0 && !hayDiasInvalidos,
+    2 => materiales.any((m) => m.entregado) || activos.any((a) => a.entregado),
+    _ => false,
+  };
 
-  bool get puedeConfirmar => firmaEntrega != null && firmaRecibe != null && !enviando;
+  bool get puedeConfirmar =>
+      firmaEntrega != null && firmaRecibe != null && !enviando;
 }
 
 class EntregaController extends Notifier<EntregaState> {
@@ -162,29 +255,28 @@ class EntregaController extends Notifier<EntregaState> {
   void retroceder() {
     if (state.paso == 0) return;
     _limpiarBusquedas();
-    // Al salir de la confirmación se descartan las firmas (el lienzo se vacía).
-    state = state.copyWith(
-      paso: state.paso - 1,
-      firmaEntrega: state.paso == 3 ? null : _sin,
-      firmaRecibe: state.paso == 3 ? null : _sin,
-      error: null,
-    );
+    // AI-32: regresar no borra las firmas. Solo se borran si después cambian los
+    // materiales, los equipos o quién recibe (ver EntregaState._firmasVigentes).
+    state = state.copyWith(paso: state.paso - 1, error: null);
   }
 
   // --- Paso 1: solicitante y datos adicionales ---
   // Cambiar de solicitante quita el aviso de vencido: era del anterior.
-  void seleccionarSolicitante(Solicitante s) => state =
-      state.copyWith(solicitante: s, sinRegistro: false, solicitanteConVencido: false);
+  void seleccionarSolicitante(Solicitante s) => state = state.copyWith(
+    solicitante: s,
+    sinRegistro: false,
+    solicitanteConVencido: false,
+  );
 
   /// Permite quitar la selección para elegir a otro trabajador (o a ninguno).
   void deseleccionarSolicitante() =>
       state = state.copyWith(solicitante: null, solicitanteConVencido: false);
 
   void usarSinRegistro(bool valor) => state = state.copyWith(
-        sinRegistro: valor,
-        solicitante: valor ? null : _sin,
-        solicitanteConVencido: false,
-      );
+    sinRegistro: valor,
+    solicitante: valor ? null : _sin,
+    solicitanteConVencido: false,
+  );
 
   void setNombreSinRegistro(String v) =>
       state = state.copyWith(nombreSinRegistro: quitarEmojis(v));
@@ -194,11 +286,14 @@ class EntregaController extends Notifier<EntregaState> {
   /// Texto libre, opcional. Se limita a 200 caracteres como la columna de la boleta.
   void setAutorizoNombre(String valor) {
     final limpio = quitarEmojis(valor).trim();
-    final texto = limpio.length > limiteNombre ? limpio.substring(0, limiteNombre) : limpio;
+    final texto = limpio.length > limiteNombre
+        ? limpio.substring(0, limiteNombre)
+        : limpio;
     state = state.copyWith(autorizoNombre: texto);
   }
 
-  void setNumeroSolicitud(String v) => state = state.copyWith(numeroSolicitud: quitarEmojis(v));
+  void setNumeroSolicitud(String v) =>
+      state = state.copyWith(numeroSolicitud: quitarEmojis(v));
 
   // --- Paso 2: materiales y activos ---
 
@@ -215,7 +310,7 @@ class EntregaController extends Notifier<EntregaState> {
       throw ErrorNegocio(
         'UNIDAD_DISTINTA',
         'Este material ya está en la boleta en "${existente.unidad}". '
-        'Usa la misma unidad para sumar la cantidad, o cámbiala en "Materiales a entregar".',
+            'Usa la misma unidad para sumar la cantidad, o cámbiala en "Materiales a entregar".',
       );
     }
     // La periodicidad y el límite de zona se validan con el total que quedaría en la boleta.
@@ -226,7 +321,9 @@ class EntregaController extends Notifier<EntregaState> {
       unidad: unidad,
     );
     if (alerta != null) return alerta;
-    _insertar(ItemMaterial(material: material, cantidad: cantidad, unidad: unidad));
+    _insertar(
+      ItemMaterial(material: material, cantidad: cantidad, unidad: unidad),
+    );
     return null;
   }
 
@@ -235,9 +332,14 @@ class EntregaController extends Notifier<EntregaState> {
     required double cantidad,
     required String unidad,
     required MotivoExcepcion motivoExcepcion,
-  }) =>
-      _insertar(ItemMaterial(
-          material: material, cantidad: cantidad, unidad: unidad, motivoExcepcion: motivoExcepcion));
+  }) => _insertar(
+    ItemMaterial(
+      material: material,
+      cantidad: cantidad,
+      unidad: unidad,
+      motivoExcepcion: motivoExcepcion,
+    ),
+  );
 
   ItemMaterial? _buscarMaterial(String codigo) {
     for (final m in state.materiales) {
@@ -249,7 +351,9 @@ class EntregaController extends Notifier<EntregaState> {
   /// Si el material ya está en la boleta (misma unidad) se SUMA la cantidad; no se reemplaza.
   void _insertar(ItemMaterial nuevo) {
     final lista = [...state.materiales];
-    final i = lista.indexWhere((m) => m.material.codigo == nuevo.material.codigo);
+    final i = lista.indexWhere(
+      (m) => m.material.codigo == nuevo.material.codigo,
+    );
     if (i >= 0) {
       final ex = lista[i];
       lista[i] = ItemMaterial(
@@ -267,14 +371,20 @@ class EntregaController extends Notifier<EntregaState> {
   }
 
   void quitarMaterial(String codigo) => state = state.copyWith(
-      materiales: state.materiales.where((m) => m.material.codigo != codigo).toList());
+    materiales: state.materiales
+        .where((m) => m.material.codigo != codigo)
+        .toList(),
+  );
 
   /// Cambia la cantidad de un material de la boleta. Si sube y el material no tiene
   /// motivo de excepción, la valida antes en el servidor: si rompe la periodicidad o
   /// el límite de la zona devuelve la alerta y no cambia nada (la pantalla pide el
   /// motivo y llama a [cambiarCantidadConMotivo]). Si no hay existencia lanza
   /// STOCK_INSUFICIENTE. Bajar la cantidad no puede romper ninguna regla.
-  Future<AlertaRestriccion?> cambiarCantidad(String codigo, double cantidad) async {
+  Future<AlertaRestriccion?> cambiarCantidad(
+    String codigo,
+    double cantidad,
+  ) async {
     final item = _buscarMaterial(codigo);
     final nueva = redondearCantidad(cantidad);
     if (item == null || nueva <= 0) return null;
@@ -291,19 +401,31 @@ class EntregaController extends Notifier<EntregaState> {
     return null;
   }
 
-  void cambiarCantidadConMotivo(String codigo, double cantidad, MotivoExcepcion motivo) =>
-      _actualizarMaterial(codigo,
-          (m) => m.copyWith(cantidad: redondearCantidad(cantidad), motivoExcepcion: motivo));
+  void cambiarCantidadConMotivo(
+    String codigo,
+    double cantidad,
+    MotivoExcepcion motivo,
+  ) => _actualizarMaterial(
+    codigo,
+    (m) => m.copyWith(
+      cantidad: redondearCantidad(cantidad),
+      motivoExcepcion: motivo,
+    ),
+  );
 
   /// Guarda el motivo de la excepción en un material que ya está en la boleta.
   void establecerMotivoExcepcion(String codigo, MotivoExcepcion motivo) =>
       _actualizarMaterial(codigo, (m) => m.copyWith(motivoExcepcion: motivo));
 
-  void _actualizarMaterial(String codigo, ItemMaterial Function(ItemMaterial) cambio) =>
-      state = state.copyWith(materiales: [
-        for (final m in state.materiales)
-          if (m.material.codigo == codigo) cambio(m) else m
-      ]);
+  void _actualizarMaterial(
+    String codigo,
+    ItemMaterial Function(ItemMaterial) cambio,
+  ) => state = state.copyWith(
+    materiales: [
+      for (final m in state.materiales)
+        if (m.material.codigo == codigo) cambio(m) else m,
+    ],
+  );
 
   /// Vuelve a validar los materiales sin motivo de excepción con el solicitante actual. Se
   /// usa al salir del paso 1 cuando ya hay materiales (se regresó a cambiar el
@@ -330,17 +452,24 @@ class EntregaController extends Notifier<EntregaState> {
     return pendientes;
   }
 
-  void cambiarUnidad(String codigo, String unidad) => state = state.copyWith(materiales: [
-        for (final m in state.materiales)
-          if (m.material.codigo == codigo) m.copyWith(unidad: unidad) else m
-      ]);
+  void cambiarUnidad(String codigo, String unidad) => state = state.copyWith(
+    materiales: [
+      for (final m in state.materiales)
+        if (m.material.codigo == codigo) m.copyWith(unidad: unidad) else m,
+    ],
+  );
 
   /// Agrega un equipo a la boleta con 1 día de préstamo. Solo se agregan los
   /// disponibles; el servidor vuelve a validarlo al confirmar (HU8, Escenarios 2 y 3).
   void agregarActivo(ActivoCatalogo activo) {
     if (!activo.disponible) return;
     if (state.activos.any((a) => a.activo.codigo == activo.codigo)) return;
-    state = state.copyWith(activos: [...state.activos, ItemActivo(activo: activo)]);
+    state = state.copyWith(
+      activos: [
+        ...state.activos,
+        ItemActivo(activo: activo),
+      ],
+    );
   }
 
   /// HU8 E2-E5: valida el activo con el servidor antes de agregarlo. Si no se puede
@@ -359,12 +488,21 @@ class EntregaController extends Notifier<EntregaState> {
       );
       if (!v.prestable) return v;
       state = state.copyWith(
-        activos: [...state.activos, ItemActivo(activo: v.activo)],
-        solicitanteConVencido: state.solicitanteConVencido || v.solicitanteConVencido,
+        activos: [
+          ...state.activos,
+          ItemActivo(activo: v.activo),
+        ],
+        solicitanteConVencido:
+            state.solicitanteConVencido || v.solicitanteConVencido,
       );
       return v;
     } on ErrorNegocio catch (e) {
-      throw ErrorNegocio(e.codigo, mensajeDeError(e), estadoHttp: e.estadoHttp, datos: e.datos);
+      throw ErrorNegocio(
+        e.codigo,
+        mensajeDeError(e),
+        estadoHttp: e.estadoHttp,
+        datos: e.datos,
+      );
     } finally {
       state = state.copyWith(validandoActivo: null);
     }
@@ -379,38 +517,48 @@ class EntregaController extends Notifier<EntregaState> {
     }
   }
 
-  void quitarActivo(String codigo) => state =
-      state.copyWith(activos: state.activos.where((a) => a.activo.codigo != codigo).toList());
+  void quitarActivo(String codigo) => state = state.copyWith(
+    activos: state.activos.where((a) => a.activo.codigo != codigo).toList(),
+  );
 
   /// Cambia los días de préstamo de una herramienta (entre 0 y [diasPrestamoMaximo]).
   /// 0 se acepta a propósito: es el campo vacío o en cero, y la boleta no avanza
   /// (puedeAvanzar) hasta que se corrija.
   void cambiarDias(String codigo, int dias) {
-    final validos = dias < 0 ? 0 : (dias > diasPrestamoMaximo ? diasPrestamoMaximo : dias);
-    state = state.copyWith(activos: [
-      for (final a in state.activos)
-        if (a.activo.codigo == codigo) a.copyWith(dias: validos) else a
-    ]);
+    final validos = dias < 0
+        ? 0
+        : (dias > diasPrestamoMaximo ? diasPrestamoMaximo : dias);
+    state = state.copyWith(
+      activos: [
+        for (final a in state.activos)
+          if (a.activo.codigo == codigo) a.copyWith(dias: validos) else a,
+      ],
+    );
   }
 
   /// Lo que se escribe en el campo de días: vacío es 0 y se limita al máximo.
-  void escribirDias(String codigo, String texto) => cambiarDias(codigo, diasDeTexto(texto));
+  void escribirDias(String codigo, String texto) =>
+      cambiarDias(codigo, diasDeTexto(texto));
 
   // --- Paso 3: revisión ---
-  void marcarMaterial(String codigo, bool v) => state = state.copyWith(materiales: [
-        for (final m in state.materiales)
-          if (m.material.codigo == codigo) m.copyWith(entregado: v) else m
-      ]);
+  void marcarMaterial(String codigo, bool v) => state = state.copyWith(
+    materiales: [
+      for (final m in state.materiales)
+        if (m.material.codigo == codigo) m.copyWith(entregado: v) else m,
+    ],
+  );
 
-  void marcarActivo(String codigo, bool v) => state = state.copyWith(activos: [
-        for (final a in state.activos)
-          if (a.activo.codigo == codigo) a.copyWith(entregado: v) else a
-      ]);
+  void marcarActivo(String codigo, bool v) => state = state.copyWith(
+    activos: [
+      for (final a in state.activos)
+        if (a.activo.codigo == codigo) a.copyWith(entregado: v) else a,
+    ],
+  );
 
   void marcarTodo(bool v) => state = state.copyWith(
-        materiales: [for (final m in state.materiales) m.copyWith(entregado: v)],
-        activos: [for (final a in state.activos) a.copyWith(entregado: v)],
-      );
+    materiales: [for (final m in state.materiales) m.copyWith(entregado: v)],
+    activos: [for (final a in state.activos) a.copyWith(entregado: v)],
+  );
 
   bool get todoMarcado =>
       state.totalPartidas > 0 &&
@@ -418,52 +566,94 @@ class EntregaController extends Notifier<EntregaState> {
       state.activos.every((a) => a.entregado);
 
   /// Escenario 5: comentario por material (o activo) antes de confirmar.
-  void comentarMaterial(String codigo, String texto) => state = state.copyWith(materiales: [
-        for (final m in state.materiales)
-          if (m.material.codigo == codigo) m.copyWith(comentario: quitarEmojis(texto).trim()) else m
-      ]);
+  void comentarMaterial(String codigo, String texto) => state = state.copyWith(
+    materiales: [
+      for (final m in state.materiales)
+        if (m.material.codigo == codigo)
+          m.copyWith(comentario: quitarEmojis(texto).trim())
+        else
+          m,
+    ],
+  );
 
-  void comentarActivo(String codigo, String texto) => state = state.copyWith(activos: [
-        for (final a in state.activos)
-          if (a.activo.codigo == codigo) a.copyWith(comentario: quitarEmojis(texto).trim()) else a
-      ]);
+  void comentarActivo(String codigo, String texto) => state = state.copyWith(
+    activos: [
+      for (final a in state.activos)
+        if (a.activo.codigo == codigo)
+          a.copyWith(comentario: quitarEmojis(texto).trim())
+        else
+          a,
+    ],
+  );
 
   // --- Paso 4: firmas y confirmación ---
-  void setFirmaEntrega(Uint8List? png) => _setFirma(png, entrega: true);
-  void setFirmaRecibe(Uint8List? png) => _setFirma(png, entrega: false);
+  /// Guarda la firma (PNG para el servidor) y sus [trazos] (para redibujar el lienzo
+  /// al volver a la confirmación). Con [png] null se limpia la firma.
+  void setFirmaEntrega(Uint8List? png, [List<Point> trazos = const []]) =>
+      _setFirma(png, trazos, entrega: true);
+  void setFirmaRecibe(Uint8List? png, [List<Point> trazos = const []]) =>
+      _setFirma(png, trazos, entrega: false);
 
-  void _setFirma(Uint8List? png, {required bool entrega}) {
+  void _setFirma(Uint8List? png, List<Point> trazos, {required bool entrega}) {
     if (png != null && png.length > tamanoMaxFirma) {
-      state = state.copyWith(error: 'La firma es demasiado grande (máximo 500 KB). Intenta de nuevo.');
+      state = state.copyWith(
+        error:
+            'La firma es demasiado grande (máximo 500 KB). Intenta de nuevo.',
+      );
       return;
     }
+    final guardados = png == null
+        ? const <Point>[]
+        : List<Point>.unmodifiable(trazos);
     state = entrega
-        ? state.copyWith(firmaEntrega: png, error: null)
-        : state.copyWith(firmaRecibe: png, error: null);
+        ? state.copyWith(
+            firmaEntrega: png,
+            trazosEntrega: guardados,
+            error: null,
+          )
+        : state.copyWith(
+            firmaRecibe: png,
+            trazosRecibe: guardados,
+            error: null,
+          );
   }
 
   Future<void> confirmar() async {
     final fe = state.firmaEntrega;
     final fr = state.firmaRecibe;
     if (fe == null || fr == null) {
-      state = state.copyWith(error: 'Se requieren la firma de quien entrega y de quien recibe.');
+      state = state.copyWith(
+        error: 'Se requieren la firma de quien entrega y de quien recibe.',
+      );
       return;
     }
-    state = state.copyWith(enviando: true, error: null, stockInsuficiente: null);
+    state = state.copyWith(
+      enviando: true,
+      error: null,
+      stockInsuficiente: null,
+    );
     final numero = quitarEmojis(state.numeroSolicitud.trim());
     try {
-      final resumen = await _repo.registrarEntrega(SolicitudEntrega(
-        solicitanteId: state.sinRegistro ? null : state.solicitante?.id,
-        solicitante: state.sinRegistro ? null : state.solicitante,
-        nombreSinRegistro: state.sinRegistro ? quitarEmojis(state.nombreSinRegistro.trim()) : null,
-        unidadSinRegistro: state.sinRegistro ? quitarEmojis(state.unidadSinRegistro.trim()) : null,
-        autorizoNombre: state.autorizoNombre.isEmpty ? null : state.autorizoNombre,
-        numeroSolicitud: numero.isEmpty ? null : numero,
-        materiales: state.materiales.where((m) => m.entregado).toList(),
-        activos: state.activos.where((a) => a.entregado).toList(),
-        firmaEntrega: fe,
-        firmaRecibe: fr,
-      ));
+      final resumen = await _repo.registrarEntrega(
+        SolicitudEntrega(
+          solicitanteId: state.sinRegistro ? null : state.solicitante?.id,
+          solicitante: state.sinRegistro ? null : state.solicitante,
+          nombreSinRegistro: state.sinRegistro
+              ? quitarEmojis(state.nombreSinRegistro.trim())
+              : null,
+          unidadSinRegistro: state.sinRegistro
+              ? quitarEmojis(state.unidadSinRegistro.trim())
+              : null,
+          autorizoNombre: state.autorizoNombre.isEmpty
+              ? null
+              : state.autorizoNombre,
+          numeroSolicitud: numero.isEmpty ? null : numero,
+          materiales: state.materiales.where((m) => m.entregado).toList(),
+          activos: state.activos.where((a) => a.entregado).toList(),
+          firmaEntrega: fe,
+          firmaRecibe: fr,
+        ),
+      );
       state = state.copyWith(enviando: false, resumen: resumen);
       // Avisa que hay una boleta nueva: el historial (HU11) se recarga con ella.
       ref.read(entregasTerminadasProvider.notifier).avisar();
@@ -488,19 +678,30 @@ class EntregaController extends Notifier<EntregaState> {
         state = state.copyWith(enviando: false, error: mensajeDeError(e));
       }
     } catch (_) {
-      state = state.copyWith(enviando: false, error: 'No se pudo conectar con el servidor.');
+      state = state.copyWith(
+        enviando: false,
+        error: 'No se pudo conectar con el servidor.',
+      );
     }
   }
 
   /// Escenario 6: ajusta la cantidad a lo disponible; nunca guarda más que el stock.
+  /// Es la única excepción a AI-32: el ajuste se acepta en la misma pantalla de
+  /// firmas para reintentar de inmediato, así que las firmas se conservan (se pasan
+  /// de forma explícita para que el cambio de cantidad no las borre).
   void ajustarAStock() {
     final s = state.stockInsuficiente;
     if (s == null) return;
     state = state.copyWith(
       stockInsuficiente: null,
+      firmaEntrega: state.firmaEntrega,
+      firmaRecibe: state.firmaRecibe,
       materiales: [
         for (final m in state.materiales)
-          if (m.material.codigo == s.codigoMaterial) m.copyWith(cantidad: s.disponible) else m
+          if (m.material.codigo == s.codigoMaterial)
+            m.copyWith(cantidad: s.disponible)
+          else
+            m,
       ],
     );
   }
@@ -511,12 +712,14 @@ class EntregaController extends Notifier<EntregaState> {
 
 // ---------------- Proveedores ----------------
 
-final ventanillaRepositorioProvider =
-    Provider<VentanillaRepositorio>((ref) => VentanillaRepositorioSimulado());
+final ventanillaRepositorioProvider = Provider<VentanillaRepositorio>(
+  (ref) => VentanillaRepositorioSimulado(),
+);
 
 /// Nombre del usuario con sesión iniciada; se muestra como quien entrega.
 final almacenistaActualProvider = Provider<String>(
-    (ref) => ref.watch(controladorSesionProvider).value?.usuario.nombre ?? '');
+  (ref) => ref.watch(controladorSesionProvider).value?.usuario.nombre ?? '',
+);
 
 /// La hora actual. Se cambia en las pruebas para fijar "hoy" en la fecha prevista de devolución.
 final relojProvider = Provider<DateTime Function()>((ref) => DateTime.now);
@@ -533,7 +736,9 @@ class EntregasTerminadasNotifier extends Notifier<int> {
 }
 
 final entregasTerminadasProvider =
-    NotifierProvider<EntregasTerminadasNotifier, int>(EntregasTerminadasNotifier.new);
+    NotifierProvider<EntregasTerminadasNotifier, int>(
+      EntregasTerminadasNotifier.new,
+    );
 
 /// Texto de búsqueda simple (Notifier en lugar de StateProvider, compatible con Riverpod 2.x y 3.x).
 class ConsultaNotifier extends Notifier<String> {
@@ -542,8 +747,9 @@ class ConsultaNotifier extends Notifier<String> {
   void set(String valor) => state = quitarEmojis(valor);
 }
 
-final consultaSolicitantesProvider =
-    NotifierProvider<ConsultaNotifier, String>(ConsultaNotifier.new);
+final consultaSolicitantesProvider = NotifierProvider<ConsultaNotifier, String>(
+  ConsultaNotifier.new,
+);
 const registrosPorPagina = 8;
 
 /// Página actual de cada tabla. Al cambiar la búsqueda o los filtros vuelve a la página 1.
@@ -578,11 +784,17 @@ class PaginaActivosNotifier extends Notifier<int> {
 }
 
 final paginaSolicitantesProvider =
-    NotifierProvider<PaginaSolicitantesNotifier, int>(PaginaSolicitantesNotifier.new);
+    NotifierProvider<PaginaSolicitantesNotifier, int>(
+      PaginaSolicitantesNotifier.new,
+    );
 final paginaMaterialesProvider =
-    NotifierProvider<PaginaMaterialesNotifier, int>(PaginaMaterialesNotifier.new);
+    NotifierProvider<PaginaMaterialesNotifier, int>(
+      PaginaMaterialesNotifier.new,
+    );
 
-final solicitantesProvider = FutureProvider.autoDispose<Pagina<Solicitante>>((ref) {
+final solicitantesProvider = FutureProvider.autoDispose<Pagina<Solicitante>>((
+  ref,
+) {
   final q = ref.watch(consultaSolicitantesProvider);
   final p = ref.watch(paginaSolicitantesProvider);
   return ref
@@ -622,21 +834,23 @@ class FiltroMateriales {
     Object? tipo = _noCambia,
     Object? almacen = _noCambia,
     bool? soloComunes,
-  }) =>
-      FiltroMateriales(
-        consulta: consulta ?? this.consulta,
-        categoria: identical(categoria, _noCambia) ? this.categoria : categoria as String?,
-        tipo: identical(tipo, _noCambia) ? this.tipo : tipo as String?,
-        almacen: identical(almacen, _noCambia) ? this.almacen : almacen as String?,
-        soloComunes: soloComunes ?? this.soloComunes,
-      );
+  }) => FiltroMateriales(
+    consulta: consulta ?? this.consulta,
+    categoria: identical(categoria, _noCambia)
+        ? this.categoria
+        : categoria as String?,
+    tipo: identical(tipo, _noCambia) ? this.tipo : tipo as String?,
+    almacen: identical(almacen, _noCambia) ? this.almacen : almacen as String?,
+    soloComunes: soloComunes ?? this.soloComunes,
+  );
 }
 
 class FiltroMaterialesNotifier extends Notifier<FiltroMateriales> {
   @override
   FiltroMateriales build() => const FiltroMateriales();
 
-  void setConsulta(String v) => state = state.copyWith(consulta: quitarEmojis(v));
+  void setConsulta(String v) =>
+      state = state.copyWith(consulta: quitarEmojis(v));
   void setCategoria(String? v) => state = state.copyWith(categoria: v);
   void setTipo(String? v) => state = state.copyWith(tipo: v);
   void setAlmacen(String? v) => state = state.copyWith(almacen: v);
@@ -644,36 +858,52 @@ class FiltroMaterialesNotifier extends Notifier<FiltroMateriales> {
   /// "Más comunes" (true) o "Todos" (false). "Todos" también limpia los tres filtros.
   void setSoloComunes(bool v) => state = v
       ? state.copyWith(soloComunes: true)
-      : state.copyWith(soloComunes: false, categoria: null, tipo: null, almacen: null);
+      : state.copyWith(
+          soloComunes: false,
+          categoria: null,
+          tipo: null,
+          almacen: null,
+        );
 }
 
 final filtroMaterialesProvider =
-    NotifierProvider<FiltroMaterialesNotifier, FiltroMateriales>(FiltroMaterialesNotifier.new);
+    NotifierProvider<FiltroMaterialesNotifier, FiltroMateriales>(
+      FiltroMaterialesNotifier.new,
+    );
 
 final opcionesFiltrosProvider = FutureProvider<OpcionesFiltros>(
-    (ref) => ref.watch(ventanillaRepositorioProvider).opcionesFiltros());
+  (ref) => ref.watch(ventanillaRepositorioProvider).opcionesFiltros(),
+);
 
-final materialesProvider = FutureProvider.autoDispose<Pagina<MaterialCatalogo>>((ref) {
-  final f = ref.watch(filtroMaterialesProvider);
-  final p = ref.watch(paginaMaterialesProvider);
-  return ref.watch(ventanillaRepositorioProvider).buscarMateriales(
-        consulta: f.consulta,
-        categoria: f.categoria,
-        tipo: f.tipo,
-        almacen: f.almacen,
-        soloComunes: f.soloComunes,
-        pagina: p,
-        porPagina: registrosPorPagina,
-      );
-});
+final materialesProvider = FutureProvider.autoDispose<Pagina<MaterialCatalogo>>(
+  (ref) {
+    final f = ref.watch(filtroMaterialesProvider);
+    final p = ref.watch(paginaMaterialesProvider);
+    return ref
+        .watch(ventanillaRepositorioProvider)
+        .buscarMateriales(
+          consulta: f.consulta,
+          categoria: f.categoria,
+          tipo: f.tipo,
+          almacen: f.almacen,
+          soloComunes: f.soloComunes,
+          pagina: p,
+          porPagina: registrosPorPagina,
+        );
+  },
+);
 
-final consultaActivosProvider =
-    NotifierProvider<ConsultaNotifier, String>(ConsultaNotifier.new);
-final paginaActivosProvider =
-    NotifierProvider<PaginaActivosNotifier, int>(PaginaActivosNotifier.new);
+final consultaActivosProvider = NotifierProvider<ConsultaNotifier, String>(
+  ConsultaNotifier.new,
+);
+final paginaActivosProvider = NotifierProvider<PaginaActivosNotifier, int>(
+  PaginaActivosNotifier.new,
+);
 
 /// Activos del campus (HU8) con su estado, paginados como la tabla de materiales.
-final activosProvider = FutureProvider.autoDispose<Pagina<ActivoCatalogo>>((ref) {
+final activosProvider = FutureProvider.autoDispose<Pagina<ActivoCatalogo>>((
+  ref,
+) {
   final q = ref.watch(consultaActivosProvider);
   final p = ref.watch(paginaActivosProvider);
   return ref
