@@ -21,9 +21,15 @@ class _PasoConfirmacionState extends ConsumerState<PasoConfirmacion> {
   late final SignatureController _entrega;
   late final SignatureController _recibe;
 
-  SignatureController _crear(Future<void> Function(SignatureController) alTerminar) {
+  // [trazos]: la firma que ya se había capturado, para que siga a la vista al
+  // regresar a este paso (AI-32).
+  SignatureController _crear(
+    List<Point> trazos,
+    Future<void> Function(SignatureController) alTerminar,
+  ) {
     late final SignatureController c;
     c = SignatureController(
+      points: List.of(trazos),
       penStrokeWidth: 2.5,
       penColor: Colores.texto,
       exportBackgroundColor: Colors.white,
@@ -36,8 +42,11 @@ class _PasoConfirmacionState extends ConsumerState<PasoConfirmacion> {
   void initState() {
     super.initState();
     final c = ref.read(entregaControllerProvider.notifier);
-    _entrega = _crear((ctrl) async => c.setFirmaEntrega(await ctrl.toPngBytes()));
-    _recibe = _crear((ctrl) async => c.setFirmaRecibe(await ctrl.toPngBytes()));
+    final e = ref.read(entregaControllerProvider);
+    _entrega = _crear(
+        e.trazosEntrega, (ctrl) async => c.setFirmaEntrega(await ctrl.toPngBytes(), ctrl.points));
+    _recibe = _crear(
+        e.trazosRecibe, (ctrl) async => c.setFirmaRecibe(await ctrl.toPngBytes(), ctrl.points));
   }
 
   @override

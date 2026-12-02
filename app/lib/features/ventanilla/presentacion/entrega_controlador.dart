@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:signature/signature.dart' show Point;
 
 import '../../../core/errores/error_negocio.dart';
 import '../../../core/validacion/sin_emojis.dart';
@@ -28,6 +30,8 @@ class EntregaState {
     this.activos = const [],
     this.firmaEntrega,
     this.firmaRecibe,
+    this.trazosEntrega = const [],
+    this.trazosRecibe = const [],
     this.enviando = false,
     this.error,
     this.stockInsuficiente,
@@ -48,6 +52,10 @@ class EntregaState {
   final List<ItemActivo> activos;
   final Uint8List? firmaEntrega;
   final Uint8List? firmaRecibe;
+  // Trazos de cada firma: al volver a la confirmación el lienzo se redibuja con ellos
+  // (el PNG solo sirve para mandarlo al servidor).
+  final List<Point> trazosEntrega;
+  final List<Point> trazosRecibe;
   final bool enviando;
   final String? error;
   final StockInsuficiente? stockInsuficiente;
@@ -69,6 +77,8 @@ class EntregaState {
     List<ItemActivo>? activos,
     Object? firmaEntrega = _sin,
     Object? firmaRecibe = _sin,
+    List<Point>? trazosEntrega,
+    List<Point>? trazosRecibe,
     bool? enviando,
     Object? error = _sin,
     Object? stockInsuficiente = _sin,
@@ -76,7 +86,7 @@ class EntregaState {
     Object? validandoActivo = _sin,
     bool? solicitanteConVencido,
   }) {
-    return EntregaState(
+    final siguiente = EntregaState(
       paso: paso ?? this.paso,
       solicitante: identical(solicitante, _sin) ? this.solicitante : solicitante as Solicitante?,
       sinRegistro: sinRegistro ?? this.sinRegistro,
@@ -88,6 +98,8 @@ class EntregaState {
       activos: activos ?? this.activos,
       firmaEntrega: identical(firmaEntrega, _sin) ? this.firmaEntrega : firmaEntrega as Uint8List?,
       firmaRecibe: identical(firmaRecibe, _sin) ? this.firmaRecibe : firmaRecibe as Uint8List?,
+      trazosEntrega: trazosEntrega ?? this.trazosEntrega,
+      trazosRecibe: trazosRecibe ?? this.trazosRecibe,
       enviando: enviando ?? this.enviando,
       error: identical(error, _sin) ? this.error : error as String?,
       stockInsuficiente: identical(stockInsuficiente, _sin)
@@ -98,7 +110,69 @@ class EntregaState {
           identical(validandoActivo, _sin) ? this.validandoActivo : validandoActivo as String?,
       solicitanteConVencido: solicitanteConVencido ?? this.solicitanteConVencido,
     );
+    // Quien pide un cambio de firma explícito (firmar o limpiar) decide; si no, las
+    // firmas se conservan salvo que cambie lo que firmaron (ver _firmasVigentes).
+    final cambiaFirmas = !identical(firmaEntrega, _sin) || !identical(firmaRecibe, _sin);
+    return cambiaFirmas ? siguiente : siguiente._firmasVigentes(this);
   }
+
+  /// AI-32: las firmas solo se borran si cambia lo que se firmó.
+  /// - Si cambian los materiales o los equipos de la boleta (agregar, quitar, cantidad,
+  ///   unidad, días, marca de entregado, comentario o motivo), se borran las dos.
+  /// - Si cambia quién recibe (otro solicitante u otro nombre), se borra solo la firma
+  ///   de quien recibe: no puede quedar a nombre de otra persona.
+  /// Ir y volver entre pasos sin cambios las conserva. Excepción: "Ajustar a lo
+  /// disponible" (Escenario 6) las conserva a propósito (ver ajustarAStock).
+  EntregaState _firmasVigentes(EntregaState anterior) {
+    final firmaEntregaVigente = anterior.firmaEntrega != null || anterior.trazosEntrega.isNotEmpty;
+    final firmaRecibeVigente = anterior.firmaRecibe != null || anterior.trazosRecibe.isNotEmpty;
+    if (!firmaEntregaVigente && !firmaRecibeVigente) return this;
+
+    final cambiaBoleta = !identical(materiales, anterior.materiales) ||
+            !identical(activos, anterior.activos)
+        ? !listEquals(_contenidoFirmado, anterior._contenidoFirmado)
+        : false;
+    final cambiaReceptor = recibidoPor != anterior.recibidoPor;
+    if (!cambiaBoleta && !cambiaReceptor) return this;
+
+    return EntregaState(
+      paso: paso,
+      solicitante: solicitante,
+      sinRegistro: sinRegistro,
+      nombreSinRegistro: nombreSinRegistro,
+      unidadSinRegistro: unidadSinRegistro,
+      autorizoNombre: autorizoNombre,
+      numeroSolicitud: numeroSolicitud,
+      materiales: materiales,
+      activos: activos,
+      firmaEntrega: cambiaBoleta ? null : firmaEntrega,
+      trazosEntrega: cambiaBoleta ? const [] : trazosEntrega,
+      firmaRecibe: null,
+      trazosRecibe: const [],
+      enviando: enviando,
+      error: error,
+      stockInsuficiente: stockInsuficiente,
+      resumen: resumen,
+      validandoActivo: validandoActivo,
+      solicitanteConVencido: solicitanteConVencido,
+    );
+  }
+
+  // Lo que se firma de cada partida. Los registros (tuplas) de Dart se comparan por
+  // valor, así que dos listas con el mismo contenido son iguales aunque sean copias.
+  List<Object?> get _contenidoFirmado => [
+        for (final m in materiales)
+          (
+            m.material.codigo,
+            m.cantidad,
+            m.unidad,
+            m.entregado,
+            m.comentario,
+            m.motivoExcepcion?.motivo,
+            m.motivoExcepcion?.detalleOtro,
+          ),
+        for (final a in activos) (a.activo.codigo, a.dias, a.entregado, a.comentario),
+      ];
 
   String get recibidoPor => sinRegistro ? nombreSinRegistro.trim() : (solicitante?.nombre ?? '');
 
@@ -162,13 +236,9 @@ class EntregaController extends Notifier<EntregaState> {
   void retroceder() {
     if (state.paso == 0) return;
     _limpiarBusquedas();
-    // Al salir de la confirmación se descartan las firmas (el lienzo se vacía).
-    state = state.copyWith(
-      paso: state.paso - 1,
-      firmaEntrega: state.paso == 3 ? null : _sin,
-      firmaRecibe: state.paso == 3 ? null : _sin,
-      error: null,
-    );
+    // AI-32: regresar no borra las firmas. Solo se borran si después cambian los
+    // materiales, los equipos o quién recibe (ver EntregaState._firmasVigentes).
+    state = state.copyWith(paso: state.paso - 1, error: null);
   }
 
   // --- Paso 1: solicitante y datos adicionales ---
@@ -429,17 +499,22 @@ class EntregaController extends Notifier<EntregaState> {
       ]);
 
   // --- Paso 4: firmas y confirmación ---
-  void setFirmaEntrega(Uint8List? png) => _setFirma(png, entrega: true);
-  void setFirmaRecibe(Uint8List? png) => _setFirma(png, entrega: false);
+  /// Guarda la firma (PNG para el servidor) y sus [trazos] (para redibujar el lienzo
+  /// al volver a la confirmación). Con [png] null se limpia la firma.
+  void setFirmaEntrega(Uint8List? png, [List<Point> trazos = const []]) =>
+      _setFirma(png, trazos, entrega: true);
+  void setFirmaRecibe(Uint8List? png, [List<Point> trazos = const []]) =>
+      _setFirma(png, trazos, entrega: false);
 
-  void _setFirma(Uint8List? png, {required bool entrega}) {
+  void _setFirma(Uint8List? png, List<Point> trazos, {required bool entrega}) {
     if (png != null && png.length > tamanoMaxFirma) {
       state = state.copyWith(error: 'La firma es demasiado grande (máximo 500 KB). Intenta de nuevo.');
       return;
     }
+    final guardados = png == null ? const <Point>[] : List<Point>.unmodifiable(trazos);
     state = entrega
-        ? state.copyWith(firmaEntrega: png, error: null)
-        : state.copyWith(firmaRecibe: png, error: null);
+        ? state.copyWith(firmaEntrega: png, trazosEntrega: guardados, error: null)
+        : state.copyWith(firmaRecibe: png, trazosRecibe: guardados, error: null);
   }
 
   Future<void> confirmar() async {
@@ -493,11 +568,16 @@ class EntregaController extends Notifier<EntregaState> {
   }
 
   /// Escenario 6: ajusta la cantidad a lo disponible; nunca guarda más que el stock.
+  /// Es la única excepción a AI-32: el ajuste se acepta en la misma pantalla de
+  /// firmas para reintentar de inmediato, así que las firmas se conservan (se pasan
+  /// de forma explícita para que el cambio de cantidad no las borre).
   void ajustarAStock() {
     final s = state.stockInsuficiente;
     if (s == null) return;
     state = state.copyWith(
       stockInsuficiente: null,
+      firmaEntrega: state.firmaEntrega,
+      firmaRecibe: state.firmaRecibe,
       materiales: [
         for (final m in state.materiales)
           if (m.material.codigo == s.codigoMaterial) m.copyWith(cantidad: s.disponible) else m
