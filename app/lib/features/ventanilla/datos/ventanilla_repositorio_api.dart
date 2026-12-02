@@ -24,7 +24,7 @@ const minimoCaracteresBusqueda = 2;
 // - opcionesFiltros: GET /catalogo/categorias y /catalogo/almacenes.
 // - buscarSolicitantes: GET /trabajadores.
 // - listarSupervisores: GET /usuarios/supervisores (solo sugerencias para "Autorizó").
-// - buscarActivos: GET /activos?estado=DISPONIBLE.
+// - buscarActivos: GET /activos?soloVigentes=true.
 // - validarMaterial: POST /boletas/validar-material.
 // - registrarEntrega: POST /boletas/firmas, POST /boletas y GET /boletas/:id.
 class VentanillaRepositorioApi implements VentanillaRepositorio {
@@ -68,10 +68,17 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
   }) async {
     final texto = consulta.trim();
     if (texto.isNotEmpty && texto.length < minimoCaracteresBusqueda) {
-      return Pagina(items: const [], total: 0, pagina: pagina, porPagina: porPagina);
+      return Pagina(
+        items: const [],
+        total: 0,
+        pagina: pagina,
+        porPagina: porPagina,
+      );
     }
 
-    final ids = (categoria == null && almacen == null) ? null : await _cargarIds();
+    final ids = (categoria == null && almacen == null)
+        ? null
+        : await _cargarIds();
     final resultado = await _productos.buscar(
       texto: texto,
       categoriaId: categoria == null ? null : ids!.categorias[categoria],
@@ -81,7 +88,9 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
       pagina: pagina,
       limite: porPagina,
     );
-    final items = resultado.datos.map(aMaterialCatalogo).toList(growable: false);
+    final items = resultado.datos
+        .map(aMaterialCatalogo)
+        .toList(growable: false);
     // El total viene del servidor (AI-63): cuántos materiales cumplen el texto y los
     // filtros en todas las páginas. Con él el paginador de Denise calcula las páginas.
     return Pagina(
@@ -112,15 +121,17 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
       try {
         // Las dos consultas van en paralelo; si una falla, sale su error tal cual
         // (un ErrorNegocio que la pantalla puede mostrar).
-        final resultados = await Future.wait<Object>(
-          [_catalogos.listarCategorias(), _catalogos.listarAlmacenes()],
-          eagerError: true,
-        );
+        final resultados = await Future.wait<Object>([
+          _catalogos.listarCategorias(),
+          _catalogos.listarAlmacenes(),
+        ], eagerError: true);
         final categorias = resultados[0] as List<Categoria>;
         final almacenes = resultados[1] as List<Almacen>;
         return _IdsFiltros(
           categorias: {for (final c in categorias) c.nombre: c.id},
-          almacenes: {for (final a in almacenes) nombreAlmacen(a, almacenes): a.id},
+          almacenes: {
+            for (final a in almacenes) nombreAlmacen(a, almacenes): a.id,
+          },
         );
       } catch (_) {
         _ids = null;
@@ -132,12 +143,25 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
   // Trabajadores registrados. Igual que en materiales: sin texto lista a todos y
   // con 1 carácter no se llama al servidor (pide de 2 a 100).
   @override
-  Future<Pagina<Solicitante>> buscarSolicitantes(String consulta, {int pagina = 1, int porPagina = 5}) async {
+  Future<Pagina<Solicitante>> buscarSolicitantes(
+    String consulta, {
+    int pagina = 1,
+    int porPagina = 5,
+  }) async {
     final texto = consulta.trim();
     if (texto.isNotEmpty && texto.length < minimoCaracteresBusqueda) {
-      return Pagina(items: const [], total: 0, pagina: pagina, porPagina: porPagina);
+      return Pagina(
+        items: const [],
+        total: 0,
+        pagina: pagina,
+        porPagina: porPagina,
+      );
     }
-    final r = await _trabajadores.buscar(texto: texto, pagina: pagina, limite: porPagina);
+    final r = await _trabajadores.buscar(
+      texto: texto,
+      pagina: pagina,
+      limite: porPagina,
+    );
     return Pagina(
       items: r.datos.map(aSolicitante).toList(growable: false),
       total: r.total,
@@ -151,17 +175,31 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
   @override
   Future<List<Supervisor>> listarSupervisores() => _supervisores.listar();
 
-  // Activos del campus en cualquier estado: la tabla muestra cuáles están disponibles,
-  // en préstamo o fuera de servicio, y solo deja seleccionar los disponibles. Igual
-  // que en materiales, con 1 carácter no se llama al servidor (pide 2 o más).
+  // Activos del campus que siguen en uso: disponibles o en préstamo (AI-44). Los de
+  // baja, robo/extravío o en reparación no se muestran; el servidor los excluye para
+  // que el total y las páginas salgan bien. La tabla solo deja seleccionar los
+  // disponibles. Igual que en materiales, con 1 carácter no se llama al servidor.
   @override
-  Future<Pagina<ActivoCatalogo>> buscarActivos(String consulta,
-      {int pagina = 1, int porPagina = 5}) async {
+  Future<Pagina<ActivoCatalogo>> buscarActivos(
+    String consulta, {
+    int pagina = 1,
+    int porPagina = 5,
+  }) async {
     final texto = consulta.trim();
     if (texto.isNotEmpty && texto.length < minimoCaracteresBusqueda) {
-      return Pagina(items: const [], total: 0, pagina: pagina, porPagina: porPagina);
+      return Pagina(
+        items: const [],
+        total: 0,
+        pagina: pagina,
+        porPagina: porPagina,
+      );
     }
-    final r = await _activos.buscar(texto: texto, pagina: pagina, limite: porPagina);
+    final r = await _activos.buscar(
+      texto: texto,
+      soloVigentes: true,
+      pagina: pagina,
+      limite: porPagina,
+    );
     return Pagina(
       items: r.datos.map(aActivoCatalogo).toList(growable: false),
       total: r.total,
@@ -190,7 +228,8 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
       zonaId: solicitante?.zonaId,
     );
     if (!v.stockSuficiente) {
-      final disponible = '${formatearCantidad(v.cantidadSugerida ?? v.disponible)} ${material.unidadBase}';
+      final disponible =
+          '${formatearCantidad(v.cantidadSugerida ?? v.disponible)} ${material.unidadBase}';
       throw ErrorNegocio(
         'STOCK_INSUFICIENTE',
         'No hay existencia suficiente de ${material.concepto}: '
@@ -201,7 +240,7 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
     final regla = v.limiteCantidad == null
         ? ''
         : '${formatearCantidad(v.limiteCantidad!)} ${material.unidadBase} '
-            'cada ${v.limiteCadaDias} días';
+              'cada ${v.limiteCadaDias} días';
     if (v.excedePeriodicidad) {
       return AlertaRestriccion(
         tipo: TipoAlerta.periodicidad,
@@ -217,7 +256,8 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
         tipo: TipoAlerta.limiteZona,
         titulo: 'Límite de la zona',
         regla: 'Máximo $regla',
-        entregado: '${formatearCantidad(v.entregadoPeriodo)} ${material.unidadBase}',
+        entregado:
+            '${formatearCantidad(v.entregadoPeriodo)} ${material.unidadBase}',
         solicitado: '${formatearCantidad(cantidad)} $unidad',
       );
     }
@@ -245,8 +285,10 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
         {
           'productoId': _idDeProducto(m.material),
           'cantidad': redondearCantidad(m.cantidad),
-          if (m.comentario != null && m.comentario!.isNotEmpty) 'comentario': m.comentario,
-          if (m.motivoExcepcion != null) 'motivoExcepcion': _motivo(m.motivoExcepcion!),
+          if (m.comentario != null && m.comentario!.isNotEmpty)
+            'comentario': m.comentario,
+          if (m.motivoExcepcion != null)
+            'motivoExcepcion': _motivo(m.motivoExcepcion!),
         },
     ];
 
@@ -258,8 +300,10 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
     // Registrado: la base toma nombre y zona del trabajador. Sin registro: nombre
     // y unidad capturados.
     final trabajadorId = _idDeTrabajador(solicitud.solicitante);
-    final nombre = solicitud.solicitante?.nombre ?? solicitud.nombreSinRegistro ?? '';
-    final unidad = solicitud.solicitante?.dependencia ?? solicitud.unidadSinRegistro ?? '';
+    final nombre =
+        solicitud.solicitante?.nombre ?? solicitud.nombreSinRegistro ?? '';
+    final unidad =
+        solicitud.solicitante?.dependencia ?? solicitud.unidadSinRegistro ?? '';
     final numero = solicitud.numeroSolicitud?.trim();
     final boleta = await _boletas.crear({
       'materiales': materiales,
@@ -272,7 +316,8 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
         'solicitanteUnidad': unidad,
       },
       if (numero != null && numero.isNotEmpty) 'numeroSolicitud': numero,
-      if (solicitud.autorizoNombre != null && solicitud.autorizoNombre!.isNotEmpty)
+      if (solicitud.autorizoNombre != null &&
+          solicitud.autorizoNombre!.isNotEmpty)
         'autorizoNombre': solicitud.autorizoNombre,
       'firmaRecibe': rutas[0],
       'firmaEntrega': rutas[1],
@@ -289,7 +334,11 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
         for (final m in solicitud.materiales)
           LineaResumen(m.material.codigo, m.material.alias, m.cantidadTexto),
       ],
-      herramientas: _herramientasDelResumen(solicitud.activos, boleta.prestamos, entregadoEn),
+      herramientas: _herramientasDelResumen(
+        solicitud.activos,
+        boleta.prestamos,
+        entregadoEn,
+      ),
       autorizoNombre: solicitud.autorizoNombre?.trim(),
       motivos: [
         for (final m in solicitud.materiales)
@@ -359,8 +408,12 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
       prestable: v.prestable,
       solicitanteConVencido: v.solicitanteConVencido,
       custodio: v.custodio,
-      fechaPrevista: v.fechaPrevista == null ? null : formatearFecha(v.fechaPrevista),
-      prestadoEn: v.prestadoEn == null ? null : formatearHoraFecha(v.prestadoEn),
+      fechaPrevista: v.fechaPrevista == null
+          ? null
+          : formatearFecha(v.fechaPrevista),
+      prestadoEn: v.prestadoEn == null
+          ? null
+          : formatearHoraFecha(v.prestadoEn),
     );
   }
 
@@ -393,7 +446,9 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
 
   String _motivo(MotivoExcepcion m) {
     final detalle = m.detalleOtro?.trim();
-    final texto = detalle == null || detalle.isEmpty ? m.motivo : '${m.motivo}: $detalle';
+    final texto = detalle == null || detalle.isEmpty
+        ? m.motivo
+        : '${m.motivo}: $detalle';
     return texto.characters.take(limiteComentario).toString();
   }
 }
@@ -422,15 +477,15 @@ Solicitante aSolicitante(Trabajador t) {
 
 // Convierte el activo de la API en el que dibuja la lista de herramientas.
 ActivoCatalogo aActivoCatalogo(Activo a) => ActivoCatalogo(
-      activoId: a.id,
-      codigo: a.codigo,
-      equipo: a.nombre,
-      modelo: a.modelo,
-      serie: a.numeroSerie,
-      almacen: a.almacen ?? '-',
-      ubicacion: a.ubicacion ?? '-',
-      estado: a.estado,
-    );
+  activoId: a.id,
+  codigo: a.codigo,
+  equipo: a.nombre,
+  modelo: a.modelo,
+  serie: a.numeroSerie,
+  almacen: a.almacen ?? '-',
+  ubicacion: a.ubicacion ?? '-',
+  estado: a.estado,
+);
 
 // Etiquetas que usa la pantalla para el tipo de producto.
 const _etiquetasTipo = {
@@ -498,7 +553,9 @@ String? codigoDeTipo(String etiqueta) {
 // Nombre del almacén en el desplegable. Si otro almacén de [todos] se llama igual
 // (otro campus), se agrega el campus: "Principal (Náinari)".
 String nombreAlmacen(Almacen almacen, List<Almacen> todos) {
-  final repetido = todos.any((a) => a.id != almacen.id && a.nombre == almacen.nombre);
+  final repetido = todos.any(
+    (a) => a.id != almacen.id && a.nombre == almacen.nombre,
+  );
   return repetido ? '${almacen.nombre} (${almacen.campus})' : almacen.nombre;
 }
 
@@ -512,6 +569,7 @@ final ventanillaRepositorioApiProvider = Provider<VentanillaRepositorio>(
     trabajadores: ref.watch(proveedorTrabajadoresRepositorio),
     supervisores: ref.watch(proveedorSupervisoresRepositorio),
     activos: ref.watch(proveedorActivosRepositorio),
-    entregadoPor: () => ref.read(controladorSesionProvider).value?.usuario.nombre ?? '',
+    entregadoPor: () =>
+        ref.read(controladorSesionProvider).value?.usuario.nombre ?? '',
   ),
 );

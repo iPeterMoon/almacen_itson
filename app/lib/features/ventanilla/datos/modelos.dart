@@ -6,7 +6,8 @@ import 'dias_prestamo.dart';
 /// Modelos de la HU6. SUPUESTO: reflejan los DTO del servidor; ajustar nombres de
 /// campos cuando exista el contrato OpenAPI (/docs).
 
-String formatearCantidad(double c) => c % 1 == 0 ? c.toInt().toString() : c.toString();
+String formatearCantidad(double c) =>
+    c % 1 == 0 ? c.toInt().toString() : c.toString();
 
 // Redondea a 3 decimales, los que acepta el servidor. Sumar doubles deja restos
 // (0.1 + 0.2 = 0.30000000000000004) que el servidor rechazaría con un 400.
@@ -37,14 +38,14 @@ class Solicitante {
   final String? areaTrabajo2;
 
   factory Solicitante.fromJson(Map<String, dynamic> j) => Solicitante(
-        id: j['id'] as String,
-        nombre: j['nombre'] as String,
-        dependencia: j['dependencia'] as String? ?? '',
-        tipo: j['tipo'] as String? ?? '',
-        zona: j['zona'] as String? ?? '',
-        areaTrabajo: j['areaTrabajo'] as String?,
-        areaTrabajo2: j['areaTrabajo2'] as String?,
-      );
+    id: j['id'] as String,
+    nombre: j['nombre'] as String,
+    dependencia: j['dependencia'] as String? ?? '',
+    tipo: j['tipo'] as String? ?? '',
+    zona: j['zona'] as String? ?? '',
+    areaTrabajo: j['areaTrabajo'] as String?,
+    areaTrabajo2: j['areaTrabajo2'] as String?,
+  );
 }
 
 class MaterialCatalogo {
@@ -81,18 +82,18 @@ class MaterialCatalogo {
   String get existenciaTexto => '${formatearCantidad(existencia)} $unidadBase';
 
   factory MaterialCatalogo.fromJson(Map<String, dynamic> j) => MaterialCatalogo(
-        codigo: j['codigo'] as String,
-        concepto: j['concepto'] as String,
-        alias: j['alias'] as String? ?? '',
-        categoria: j['categoria'] as String? ?? '',
-        tipo: j['tipo'] as String? ?? '',
-        esComun: j['esComun'] as bool? ?? false,
-        almacen: j['almacen'] as String? ?? '',
-        ubicacion: j['ubicacion'] as String? ?? '-',
-        existencia: (j['existencia'] as num).toDouble(),
-        unidadBase: j['unidadBase'] as String? ?? '',
-        unidades: (j['unidades'] as List?)?.cast<String>() ?? const [],
-      );
+    codigo: j['codigo'] as String,
+    concepto: j['concepto'] as String,
+    alias: j['alias'] as String? ?? '',
+    categoria: j['categoria'] as String? ?? '',
+    tipo: j['tipo'] as String? ?? '',
+    esComun: j['esComun'] as bool? ?? false,
+    almacen: j['almacen'] as String? ?? '',
+    ubicacion: j['ubicacion'] as String? ?? '-',
+    existencia: (j['existencia'] as num).toDouble(),
+    unidadBase: j['unidadBase'] as String? ?? '',
+    unidades: (j['unidades'] as List?)?.cast<String>() ?? const [],
+  );
 }
 
 // Estados de un activo, iguales a los del servidor (GET /activos).
@@ -101,6 +102,10 @@ const estadoActivoEnPrestamo = 'EN_PRESTAMO';
 const estadoActivoEnReparacion = 'EN_REPARACION';
 const estadoActivoRoboExtravio = 'ROBO_EXTRAVIO';
 const estadoActivoDeBaja = 'DE_BAJA';
+
+// Estados que muestra el buscador de activos de la boleta (AI-44). Lo filtra el
+// servidor con soloVigentes=true; aquí solo lo usa el repositorio simulado.
+const estadosActivoVigentes = {estadoActivoDisponible, estadoActivoEnPrestamo};
 
 class ActivoCatalogo {
   const ActivoCatalogo({
@@ -165,9 +170,10 @@ class MotivoExcepcion {
   final String? detalleOtro;
 
   Map<String, dynamic> toJson() => {
-        'motivo': motivo,
-        if (detalleOtro != null && detalleOtro!.isNotEmpty) 'detalleOtro': detalleOtro,
-      };
+    'motivo': motivo,
+    if (detalleOtro != null && detalleOtro!.isNotEmpty)
+      'detalleOtro': detalleOtro,
+  };
 }
 
 enum TipoAlerta { periodicidad, limiteZona }
@@ -220,23 +226,22 @@ class ItemMaterial {
     bool? entregado,
     String? comentario,
     MotivoExcepcion? motivoExcepcion,
-  }) =>
-      ItemMaterial(
-        material: material,
-        cantidad: cantidad ?? this.cantidad,
-        unidad: unidad ?? this.unidad,
-        entregado: entregado ?? this.entregado,
-        comentario: comentario ?? this.comentario,
-        motivoExcepcion: motivoExcepcion ?? this.motivoExcepcion,
-      );
+  }) => ItemMaterial(
+    material: material,
+    cantidad: cantidad ?? this.cantidad,
+    unidad: unidad ?? this.unidad,
+    entregado: entregado ?? this.entregado,
+    comentario: comentario ?? this.comentario,
+    motivoExcepcion: motivoExcepcion ?? this.motivoExcepcion,
+  );
 
   Map<String, dynamic> toJson() => {
-        'codigo': material.codigo,
-        'cantidad': cantidad,
-        'unidad': unidad,
-        if (comentario != null && comentario!.isNotEmpty) 'comentario': comentario,
-        if (motivoExcepcion != null) 'motivoExcepcion': motivoExcepcion!.toJson(),
-      };
+    'codigo': material.codigo,
+    'cantidad': cantidad,
+    'unidad': unidad,
+    if (comentario != null && comentario!.isNotEmpty) 'comentario': comentario,
+    if (motivoExcepcion != null) 'motivoExcepcion': motivoExcepcion!.toJson(),
+  };
 }
 
 class ItemActivo {
@@ -252,7 +257,8 @@ class ItemActivo {
   final bool entregado;
   final String? comentario;
 
-  ItemActivo copyWith({int? dias, bool? entregado, String? comentario}) => ItemActivo(
+  ItemActivo copyWith({int? dias, bool? entregado, String? comentario}) =>
+      ItemActivo(
         activo: activo,
         dias: dias ?? this.dias,
         entregado: entregado ?? this.entregado,
@@ -260,10 +266,10 @@ class ItemActivo {
       );
 
   Map<String, dynamic> toJson() => {
-        'codigo': activo.codigo,
-        'diasPrestamo': dias,
-        if (comentario != null && comentario!.isNotEmpty) 'comentario': comentario,
-      };
+    'codigo': activo.codigo,
+    'diasPrestamo': dias,
+    if (comentario != null && comentario!.isNotEmpty) 'comentario': comentario,
+  };
 }
 
 /// Cuerpo de la petición que registra la boleta. Las firmas van en base64 (PNG <= 500 KB).
@@ -295,20 +301,21 @@ class SolicitudEntrega {
   final Uint8List firmaRecibe;
 
   Map<String, dynamic> toJson() => {
-        if (solicitanteId != null) 'solicitanteId': solicitanteId,
-        if (nombreSinRegistro != null) 'solicitanteNoRegistrado': {
-          'nombre': nombreSinRegistro,
-          'unidad': unidadSinRegistro,
-        },
-        if (autorizoNombre != null && autorizoNombre!.isNotEmpty)
-          'autorizoNombre': autorizoNombre,
-        if (numeroSolicitud != null && numeroSolicitud!.isNotEmpty)
-          'numeroSolicitud': numeroSolicitud,
-        'materiales': materiales.map((m) => m.toJson()).toList(),
-        'activos': activos.map((a) => a.toJson()).toList(),
-        'firmaEntregaBase64': base64Encode(firmaEntrega),
-        'firmaRecibeBase64': base64Encode(firmaRecibe),
-      };
+    if (solicitanteId != null) 'solicitanteId': solicitanteId,
+    if (nombreSinRegistro != null)
+      'solicitanteNoRegistrado': {
+        'nombre': nombreSinRegistro,
+        'unidad': unidadSinRegistro,
+      },
+    if (autorizoNombre != null && autorizoNombre!.isNotEmpty)
+      'autorizoNombre': autorizoNombre,
+    if (numeroSolicitud != null && numeroSolicitud!.isNotEmpty)
+      'numeroSolicitud': numeroSolicitud,
+    'materiales': materiales.map((m) => m.toJson()).toList(),
+    'activos': activos.map((a) => a.toJson()).toList(),
+    'firmaEntregaBase64': base64Encode(firmaEntrega),
+    'firmaRecibeBase64': base64Encode(firmaRecibe),
+  };
 }
 
 class LineaResumen {
@@ -386,7 +393,11 @@ class StockInsuficiente {
 
 /// Opciones de los filtros de la pantalla de materiales (vienen del servidor).
 class OpcionesFiltros {
-  const OpcionesFiltros({required this.categorias, required this.tipos, required this.almacenes});
+  const OpcionesFiltros({
+    required this.categorias,
+    required this.tipos,
+    required this.almacenes,
+  });
   final List<String> categorias;
   final List<String> tipos;
   final List<String> almacenes;
@@ -394,9 +405,15 @@ class OpcionesFiltros {
 
 /// Una página de resultados. SUPUESTO: el servidor acepta ?pagina=&porPagina= y responde { items, total }.
 class Pagina<T> {
-  const Pagina({required this.items, required this.total, required this.pagina, required this.porPagina});
+  const Pagina({
+    required this.items,
+    required this.total,
+    required this.pagina,
+    required this.porPagina,
+  });
   final List<T> items;
-  final int total; // total de registros que cumplen el filtro (todas las páginas)
+  final int
+  total; // total de registros que cumplen el filtro (todas las páginas)
   final int pagina; // empieza en 1
   final int porPagina;
 
