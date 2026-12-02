@@ -8,7 +8,8 @@ import 'entrega_controlador.dart';
 /// HU11: página actual del historial de entregas, búsqueda por solicitante/folio
 /// y rango de fechas de entrega. Empieza en la página 1 y vuelve a ella al buscar,
 /// al filtrar por fechas y cada vez que se termina una entrega.
-class HistorialEntregasControlador extends AsyncNotifier<Pagina<EntregaHistorial>> {
+class HistorialEntregasControlador
+    extends AsyncNotifier<Pagina<EntregaHistorial>> {
   /// Filas por página: las que muestra el Figma.
   static const porPagina = 9;
 
@@ -30,7 +31,8 @@ class HistorialEntregasControlador extends AsyncNotifier<Pagina<EntregaHistorial
   /// caracteres no se filtra (el servidor no lo acepta) y se ve el historial completo.
   bool get buscando => _consulta.length >= minimoCaracteresBusqueda;
 
-  HistorialEntregasRepositorio get _repo => ref.read(proveedorHistorialEntregasRepositorio);
+  HistorialEntregasRepositorio get _repo =>
+      ref.read(proveedorHistorialEntregasRepositorio);
 
   /// Sin hora: el API compara días completos de Hermosillo.
   static DateTime _dia(DateTime f) => DateTime(f.year, f.month, f.day);
@@ -84,13 +86,15 @@ class HistorialEntregasControlador extends AsyncNotifier<Pagina<EntregaHistorial
     _pagina = pagina;
     final peticion = ++_peticion;
     state = const AsyncLoading();
-    final resultado = await AsyncValue.guard(() => _repo.listar(
-          pagina: pagina,
-          porPagina: porPagina,
-          consulta: _consulta,
-          desde: _desde,
-          hasta: _hasta,
-        ));
+    final resultado = await AsyncValue.guard(
+      () => _repo.listar(
+        pagina: pagina,
+        porPagina: porPagina,
+        consulta: _consulta,
+        desde: _desde,
+        hasta: _hasta,
+      ),
+    );
     // Si mientras tanto se pidió otra página u otro filtro, esta respuesta ya no sirve.
     if (peticion == _peticion) state = resultado;
   }
@@ -104,5 +108,7 @@ class HistorialEntregasControlador extends AsyncNotifier<Pagina<EntregaHistorial
 /// las fechas vacías, así que la tabla también empieza en la página 1 y sin filtros.
 /// Abrir "+ Nueva entrega" no lo descarta: el historial sigue debajo, en pantalla.
 final historialEntregasProvider =
-    AsyncNotifierProvider.autoDispose<HistorialEntregasControlador, Pagina<EntregaHistorial>>(
-        HistorialEntregasControlador.new);
+    AsyncNotifierProvider.autoDispose<
+      HistorialEntregasControlador,
+      Pagina<EntregaHistorial>
+    >(HistorialEntregasControlador.new);
