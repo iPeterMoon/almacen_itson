@@ -43,9 +43,16 @@ class _HistorialEntregasPageState extends ConsumerState<HistorialEntregasPage> {
   Timer? _espera;
   final _campo = TextEditingController();
 
-  /// 0 = eligiendo "Desde", 1 = eligiendo "Hasta", null = calendario cerrado.
-  /// El calendario se despliega dentro de la tarjeta: no abre otra pantalla ni diálogo.
-  int? _editandoFecha;
+  /// Sección del filtro de fechas visible. El botón del calendario la abre y la
+  /// cierra; cerrarla también quita el filtro de fechas.
+  bool _filtroAbierto = false;
+
+  /// Filtrar por un periodo (Desde/Hasta) o por una sola fecha.
+  _ModoFecha _modo = _ModoFecha.periodo;
+
+  /// Campo cuyo calendario está abierto; null = calendario cerrado. El calendario se
+  /// despliega dentro de la tarjeta: no abre otra pantalla ni diálogo.
+  _CampoFecha? _editandoFecha;
 
   @override
   void dispose() {
@@ -74,16 +81,61 @@ class _HistorialEntregasPageState extends ConsumerState<HistorialEntregasPage> {
   void _elegirFecha(DateTime dia) {
     final notifier = ref.read(historialEntregasProvider.notifier);
     final elegida = DateTime(dia.year, dia.month, dia.day);
-    if (_editandoFecha == 0) {
-      final hasta = notifier.hasta;
-      // Si el nuevo "Desde" pasa el "Hasta" actual, el rango se vuelve ese único día.
-      notifier.filtrarPorFechas(
-          elegida, hasta: hasta != null && elegida.isAfter(hasta) ? elegida : hasta);
-    } else {
-      notifier.filtrarPorFechas(notifier.desde, hasta: elegida);
+    switch (_editandoFecha) {
+      case _CampoFecha.desde:
+        final hasta = notifier.hasta;
+        // Si el nuevo "Desde" pasa el "Hasta" actual, el rango se vuelve ese único día.
+        notifier.filtrarPorFechas(elegida,
+            hasta: hasta != null && elegida.isAfter(hasta) ? elegida : hasta);
+      case _CampoFecha.hasta:
+        notifier.filtrarPorFechas(notifier.desde, hasta: elegida);
+      case _CampoFecha.dia:
+        // Una fecha exacta es un rango de un solo día (el servidor lo toma inclusivo).
+        notifier.filtrarPorFechas(elegida, hasta: elegida);
+      case null:
+        return;
     }
     setState(() => _editandoFecha = null);
   }
+
+  // El botón del calendario abre o cierra la sección. Al abrirla se elige el modo que
+  // corresponde al filtro actual: un solo día se muestra como fecha exacta. Al cerrarla
+  // se quita el filtro de fechas: la tabla nunca queda filtrada por algo que no se ve.
+  void _alternarFiltro() {
+    final notifier = ref.read(historialEntregasProvider.notifier);
+    if (_filtroAbierto && notifier.hayFechas) notifier.limpiarFechas();
+    setState(() {
+      _filtroAbierto = !_filtroAbierto;
+      _editandoFecha = null;
+      if (_filtroAbierto) {
+        final unDia = notifier.desde != null && notifier.desde == notifier.hasta;
+        _modo = unDia ? _ModoFecha.dia : _ModoFecha.periodo;
+      }
+    });
+  }
+
+  // Al pasar a fecha exacta, un periodo de varios días no cabe en un solo campo: se
+  // quita para no dejar aplicado un filtro que la pantalla ya no muestra.
+  void _cambiarModo(_ModoFecha modo) {
+    final notifier = ref.read(historialEntregasProvider.notifier);
+    if (modo == _ModoFecha.dia && notifier.hayFechas && notifier.desde != notifier.hasta) {
+      notifier.limpiarFechas();
+    }
+    setState(() {
+      _modo = modo;
+      _editandoFecha = null;
+    });
+  }
+
+  // Botón de un campo de fecha: muestra la fecha elegida o, si no hay, su nombre.
+  Widget _campoFecha(_CampoFecha campo, String etiqueta, DateTime? valor) => OutlinedButton.icon(
+        onPressed: () => setState(() => _editandoFecha = campo),
+        icon: const Icon(Icons.calendar_today_outlined, size: 18),
+        label: Text(
+          valor == null ? etiqueta : _formatoFecha(valor),
+          overflow: TextOverflow.ellipsis,
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +143,7 @@ class _HistorialEntregasPageState extends ConsumerState<HistorialEntregasPage> {
     final notifier = ref.read(historialEntregasProvider.notifier);
     final hoy = DateTime.now();
     final hoyMidnight = DateTime(hoy.year, hoy.month, hoy.day);
-    final fechaInicial = _editandoFecha == 1
+    final fechaInicial = _editandoFecha == _CampoFecha.hasta
         ? (notifier.hasta ?? notifier.desde ?? hoyMidnight)
         : (notifier.desde ?? hoyMidnight);
 
@@ -143,47 +195,53 @@ class _HistorialEntregasPageState extends ConsumerState<HistorialEntregasPage> {
                         const SizedBox(width: 8),
                         _BotonFiltroFechas(
                           activo: notifier.hayFechas,
-                          onPressed: () => setState(() => _editandoFecha ??= 0),
+                          abierto: _filtroAbierto,
+                          onPressed: _alternarFiltro,
                         ),
                       ]),
                     ),
-                    // El selector vive en esta tarjeta: el botón del calendario lo abre
-                    // debajo, sin navegar a otra pantalla ni mostrar un diálogo.
-                    if (notifier.hayFechas) ...[
+                    // La sección vive en esta tarjeta: el botón del calendario la abre y
+                    // la cierra debajo, sin navegar a otra pantalla ni mostrar un diálogo.
+                    // Por periodo muestra Desde y Hasta; por fecha exacta, un solo campo.
+                    if (_filtroAbierto) ...[
                       const SizedBox(height: 8),
+                      // Mismo patrón que "Filtrar por: Más comunes / Todos" de materiales:
+                      // etiqueta a la izquierda y las píldoras a la derecha.
                       Row(children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => setState(() => _editandoFecha = 0),
-                            icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                            label: Text(
-                              notifier.desde == null ? 'Desde' : _formatoFecha(notifier.desde!),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
+                        const Text('Filtrar por:', style: TextStyle(fontWeight: FontWeight.w700)),
+                        const Spacer(),
+                        PildoraFiltro(
+                          texto: 'Periodo',
+                          seleccionada: _modo == _ModoFecha.periodo,
+                          onTap: () => _cambiarModo(_ModoFecha.periodo),
                         ),
                         const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => setState(() => _editandoFecha = 1),
-                            icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                            label: Text(
-                              notifier.hasta == null ? 'Hasta' : _formatoFecha(notifier.hasta!),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Quitar filtro de fecha',
-                          onPressed: () {
-                            setState(() => _editandoFecha = null);
-                            notifier.limpiarFechas();
-                          },
-                          icon: const Icon(Icons.close),
+                        PildoraFiltro(
+                          texto: 'Fecha exacta',
+                          seleccionada: _modo == _ModoFecha.dia,
+                          onTap: () => _cambiarModo(_ModoFecha.dia),
                         ),
                       ]),
+                      const SizedBox(height: 8),
+                      Row(children: [
+                        if (_modo == _ModoFecha.periodo) ...[
+                          Expanded(child: _campoFecha(_CampoFecha.desde, 'Desde', notifier.desde)),
+                          const SizedBox(width: 8),
+                          Expanded(child: _campoFecha(_CampoFecha.hasta, 'Hasta', notifier.hasta)),
+                        ] else
+                          Expanded(child: _campoFecha(_CampoFecha.dia, 'Fecha', notifier.desde)),
+                        if (notifier.hayFechas)
+                          IconButton(
+                            tooltip: 'Quitar filtro de fecha',
+                            onPressed: () {
+                              setState(() => _editandoFecha = null);
+                              notifier.limpiarFechas();
+                            },
+                            icon: const Icon(Icons.close),
+                          ),
+                      ]),
                     ],
-                    if (_editandoFecha != null) ...[
+                    if (_filtroAbierto && _editandoFecha != null) ...[
                       const SizedBox(height: 8),
                       Container(
                         padding: const EdgeInsets.all(8),
@@ -243,30 +301,49 @@ class _HistorialEntregasPageState extends ConsumerState<HistorialEntregasPage> {
   }
 }
 
-/// Botón del filtro de fechas, al lado del buscador (AI-93). Abre el calendario de
-/// la tarjeta. Con un rango aplicado se pinta del color primario para que se note
-/// que la tabla está filtrada por fecha.
+enum _ModoFecha { periodo, dia }
+
+enum _CampoFecha { desde, hasta, dia }
+
+/// Botón del filtro de fechas, al lado del buscador (AI-93). Abre y cierra la
+/// sección de fechas de la tarjeta; al cerrarla se quita el filtro. Con un filtro
+/// aplicado se pinta del color primario para que se note que la tabla está filtrada
+/// por fecha.
 class _BotonFiltroFechas extends StatelessWidget {
-  const _BotonFiltroFechas({required this.activo, required this.onPressed});
+  const _BotonFiltroFechas({
+    required this.activo,
+    required this.abierto,
+    required this.onPressed,
+  });
 
   final bool activo;
+  final bool abierto;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
       message: 'Filtrar por fecha',
-      child: OutlinedButton(
-        onPressed: onPressed,
-        style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          minimumSize: const Size(48, 48),
-          foregroundColor: activo ? Colores.primario : Colores.texto,
-          backgroundColor: activo ? Colores.primario.withValues(alpha: 0.08) : Colors.white,
-          side: BorderSide(color: activo ? Colores.primario : Colores.bordeCampo),
-        ),
-        child: const Icon(Icons.calendar_month_outlined),
+      child: Semantics(
+        // Los lectores de pantalla anuncian si la sección está abierta o cerrada.
+        expanded: abierto,
+        child: _botonFechas(),
       ),
+    );
+  }
+
+  Widget _botonFechas() {
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        minimumSize: const Size(48, 48),
+        foregroundColor: activo ? Colores.primario : Colores.texto,
+        backgroundColor: activo ? Colores.primario.withValues(alpha: 0.08) : Colors.white,
+        side: BorderSide(color: activo ? Colores.primario : Colores.bordeCampo),
+      ),
+      // Icono relleno mientras la sección está abierta.
+      child: Icon(abierto ? Icons.calendar_month : Icons.calendar_month_outlined),
     );
   }
 }
