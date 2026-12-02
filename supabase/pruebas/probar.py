@@ -502,6 +502,22 @@ caso("HU10", "Marcar aviso como leído", CEN,
 caso("Seg", "No se puede alterar el texto de un aviso", CEN,
      "update notificaciones set mensaje = 'x'", espera="permission denied")
 
+# AI-106: el estado y los días se cuentan igual, por días calendario de Hermosillo. Cada
+# caso mueve la fecha prevista del taladro ACT-201 y la deshace con rollback.
+def seguimiento_si_vence(dias, hora):
+    return (f"begin; update prestamos set fecha_prevista = v.f, prestado_en = v.f - interval '3 days' "
+            f"from (select ((now() at time zone 'America/Hermosillo')::date + {dias} + time '{hora}') "
+            f"at time zone 'America/Hermosillo' as f) v where activo_id = {ACT201} and estado = 'ACTIVO'; "
+            f"set local role authenticated; set local request.jwt.claim.sub = '{CEN}'; "
+            f"select seguimiento||'|'||coalesce(dias_restantes, dias_retraso) from vista_seguimiento_prestamos "
+            f"where activo_id = {ACT201}; rollback")
+caso("HU10 E3", "Vence mañana a las 23:59: próximo a vencer aunque falten más de 24 horas", None,
+     seguimiento_si_vence(1, '23:59'), contiene="PROXIMO_A_VENCER|1")
+caso("HU10", "Vence pasado mañana a las 00:01: vigente con 2 días", None,
+     seguimiento_si_vence(2, '00:01'), contiene="VIGENTE|2")
+caso("HU10", "Venció hoy a las 00:00: vencido con 0 días de retraso", None,
+     seguimiento_si_vence(0, '00:00'), contiene="VENCIDO|0")
+
 # ---------- HU9: devoluciones ----------
 PR104 = admin(f"select id from prestamos where activo_id={ACT104} and estado='ACTIVO'")
 PR200 = admin(f"select id from prestamos where activo_id={ACT200} and estado='ACTIVO'")
