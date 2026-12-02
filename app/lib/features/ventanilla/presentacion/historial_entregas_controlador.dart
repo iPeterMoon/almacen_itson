@@ -99,6 +99,10 @@ class HistorialEntregasControlador extends AsyncNotifier<Pagina<EntregaHistorial
   Future<void> recargar() => irAPagina(_pagina);
 }
 
+/// Se descarta al salir de la pantalla del historial (autoDispose, AI-76): al volver
+/// a entrar, por ejemplo tras cerrar sesión, la pantalla aparece con la búsqueda y
+/// las fechas vacías, así que la tabla también empieza en la página 1 y sin filtros.
+/// Abrir "+ Nueva entrega" no lo descarta: el historial sigue debajo, en pantalla.
 final historialEntregasProvider =
-    AsyncNotifierProvider<HistorialEntregasControlador, Pagina<EntregaHistorial>>(
+    AsyncNotifierProvider.autoDispose<HistorialEntregasControlador, Pagina<EntregaHistorial>>(
         HistorialEntregasControlador.new);

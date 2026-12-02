@@ -75,6 +75,9 @@ class _GuardadorFalso implements GuardadorArchivos {
     ],
   );
   addTearDown(c.dispose);
+  // El historial se descarta cuando nadie lo escucha (AI-76). En la app lo escucha la
+  // pantalla; aquí se escucha a mano para que conserve la búsqueda y las fechas.
+  c.listen(historialEntregasProvider, (_, _) {});
   return (c: c, repo: r, guardador: g);
 }
 
