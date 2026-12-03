@@ -48,6 +48,20 @@ El flujo de ventanilla y su historial se exponen en `servidor/src/modulos/ventan
 Todas requieren `Authorization: Bearer <token>`. El contrato completo, con ejemplos y roles,
 está en Swagger (`/docs`).
 
+## API de préstamos
+
+El panel, el historial y el detalle de préstamos se exponen en
+`servidor/src/modulos/prestamos/`:
+
+| Método | Ruta                            | Qué hace                                                              |
+| ------ | ------------------------------- | --------------------------------------------------------------------- |
+| `GET`  | `/api/v1/prestamos`             | Panel de préstamos activos con filtros por estado y custodio, conteos por seguimiento y paginación |
+| `GET`  | `/api/v1/prestamos/historial`   | Historial paginado de activos, devueltos y robo/extravío; busca por código, herramienta o solicitante (`q`) y devuelve `cumplimiento` (`A_TIEMPO`, `CON_RETRASO`, etc.) |
+| `GET`  | `/api/v1/prestamos/:id`         | Detalle con activo, solicitante, fechas, cumplimiento y, si existe, devolución o reporte de robo; responde 404 para préstamos de otro campus |
+
+Todas requieren `Authorization: Bearer <token>` y la RLS limita los préstamos a los campus del
+usuario. El contrato completo está en Swagger (`/docs`).
+
 ## API de catálogo
 
 La búsqueda de materiales para la boleta se expone en `servidor/src/modulos/catalogo-inventario/`:
