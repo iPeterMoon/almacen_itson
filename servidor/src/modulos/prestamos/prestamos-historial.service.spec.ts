@@ -214,6 +214,23 @@ describe('PrestamosService', () => {
       });
     });
 
+    it('marca CON_RETRASO si la devolución fue el mismo día pero después de la hora', async () => {
+      const fila = {
+        ...FILA_HISTORIAL,
+        seguimiento: 'DEVUELTO',
+        fecha_prevista: '2026-11-30T10:00:00.000Z',
+        devuelto_en: '2026-11-30T17:00:00.000Z',
+        dias_retraso: 0,
+        condicion: 'BUEN_ESTADO',
+      };
+      const { servicio } = crear({}, [{ data: [fila], error: null }]);
+
+      const resultado = await servicio.historial('token', {});
+
+      expect(resultado.datos[0].cumplimiento).toBe('CON_RETRASO');
+      expect(resultado.datos[0].diasRetraso).toBe(0);
+    });
+
     it('sin coincidencias responde datos vacíos y total 0', async () => {
       const { servicio } = crear({}, [{ data: null, error: null }]);
 
@@ -361,6 +378,37 @@ describe('PrestamosService', () => {
         'devoluciones',
       ]);
       expect(consultas[1].llamadas).toContainEqual(['eq', 'prestamo_id', 40]);
+    });
+
+    it('marca CON_RETRASO si la devolución fue el mismo día pero después de la hora', async () => {
+      const { servicio } = crear({
+        vista_seguimiento_prestamos: {
+          data: {
+            ...FILA_DETALLE,
+            estado: 'DEVUELTO',
+            seguimiento: 'DEVUELTO',
+            dias_restantes: null,
+            dias_retraso: 0,
+            fecha_prevista: '2026-11-23T10:00:00.000Z',
+            devuelto_en: '2026-11-23T17:00:00.000Z',
+            condicion: 'BUEN_ESTADO',
+          },
+          error: null,
+        },
+        devoluciones: {
+          data: {
+            ...DEVOLUCION,
+            devuelto_en: '2026-11-23T17:00:00.000Z',
+            dias_retraso: 0,
+          },
+          error: null,
+        },
+      });
+
+      const resultado = await servicio.obtener('token', 40);
+
+      expect(resultado.cumplimiento).toBe('CON_RETRASO');
+      expect(resultado.diasRetraso).toBe(0);
     });
 
     it('incluye el reporte cuando el préstamo es robo o extravío', async () => {

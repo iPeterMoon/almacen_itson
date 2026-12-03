@@ -271,6 +271,36 @@ describe('Préstamos, historial y detalle (e2e)', () => {
       expect(base.consultasA('reportes_robo_extravio')).toHaveLength(0);
     });
 
+    it('marca CON_RETRASO si la devolución fue el mismo día pero después de la hora', async () => {
+      base.tabla('vista_seguimiento_prestamos', () =>
+        ok({
+          ...FILA_DETALLE,
+          estado: 'DEVUELTO',
+          seguimiento: 'DEVUELTO',
+          dias_restantes: null,
+          dias_retraso: 0,
+          fecha_prevista: '2026-11-23T10:00:00.000Z',
+          devuelto_en: '2026-11-23T17:00:00.000Z',
+          condicion: 'BUEN_ESTADO',
+        }),
+      );
+      base.tabla('devoluciones', () =>
+        ok({
+          ...DEVOLUCION,
+          devuelto_en: '2026-11-23T17:00:00.000Z',
+          dias_retraso: 0,
+        }),
+      );
+
+      const res = await http().get(`${RUTA}/40`).set(autenticado()).expect(200);
+
+      expect(res.body).toMatchObject({
+        estado: 'DEVUELTO',
+        cumplimiento: 'CON_RETRASO',
+        diasRetraso: 0,
+      });
+    });
+
     it('incluye el reporte cuando el préstamo es robo o extravío', async () => {
       base.tabla('vista_seguimiento_prestamos', () =>
         ok({

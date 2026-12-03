@@ -227,7 +227,7 @@ export class PrestamosService {
       campusId: Number(fila.campus_id),
       estado: fila.estado,
       seguimiento: fila.seguimiento,
-      cumplimiento: cumplimientoDe(fila.seguimiento, fila.dias_retraso),
+      cumplimiento: cumplimientoDe(fila),
       diasRestantes: fila.dias_restantes,
       diasRetraso: fila.dias_retraso,
       activo: {
@@ -350,15 +350,28 @@ function aPrestamoHistorial(fila: FilaPrestamo): PrestamoHistorial {
     ...aPrestamoPanel(fila),
     devueltoEn: fila.devuelto_en ?? null,
     condicion: fila.condicion ?? null,
-    cumplimiento: cumplimientoDe(fila.seguimiento, fila.dias_retraso),
+    cumplimiento: cumplimientoDe(fila),
   };
 }
 
 // El seguimiento de la vista ya distingue los activos y robo/extravío; para los
-// devueltos, el cumplimiento depende de si hubo días de retraso.
-function cumplimientoDe(seguimiento: string, diasRetraso: number | null): CumplimientoPrestamo {
-  if (seguimiento === 'DEVUELTO') {
-    return (diasRetraso ?? 0) > 0 ? 'CON_RETRASO' : 'A_TIEMPO';
+// devueltos, el cumplimiento depende de si la entrega fue después de la fecha
+// prevista. dias_retraso cuenta días calendario: un préstamo devuelto el mismo
+// día pero más tarde tiene dias_retraso 0 y aun así es CON_RETRASO.
+function cumplimientoDe(fila: {
+  seguimiento: string;
+  dias_retraso: number | null;
+  devuelto_en: string | null;
+  fecha_prevista: string;
+}): CumplimientoPrestamo {
+  if (fila.seguimiento === 'DEVUELTO') {
+    const devuelto = fila.devuelto_en ? new Date(fila.devuelto_en).getTime() : null;
+    const previsto = new Date(fila.fecha_prevista).getTime();
+    const tarde =
+      devuelto !== null && Number.isFinite(devuelto) && Number.isFinite(previsto)
+        ? devuelto > previsto
+        : (fila.dias_retraso ?? 0) > 0;
+    return tarde ? 'CON_RETRASO' : 'A_TIEMPO';
   }
-  return seguimiento as CumplimientoPrestamo;
+  return fila.seguimiento as CumplimientoPrestamo;
 }
