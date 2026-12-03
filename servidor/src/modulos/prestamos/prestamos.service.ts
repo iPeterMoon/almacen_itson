@@ -45,6 +45,8 @@ export interface PrestamoHistorial extends PrestamoPanel {
 export interface HistorialPrestamos {
   datos: PrestamoHistorial[];
   total: number;
+  pagina: number;
+  porPagina: number;
 }
 
 export interface DevolucionPrestamo {
@@ -171,8 +173,9 @@ export class PrestamosService {
   async historial(token: string, dto: HistorialPrestamosDto): Promise<HistorialPrestamos> {
     const pagina = dto.pagina ?? 1;
     const porPagina = dto.porPagina ?? LIMITE_LISTA_POR_DEFECTO;
+    const cliente = this.supabase.clienteDeUsuario(token);
     const filas = await this.buscar(
-      this.supabase.clienteDeUsuario(token),
+      cliente,
       undefined,
       undefined,
       porPagina,
@@ -180,10 +183,18 @@ export class PrestamosService {
       dto.q,
     );
 
+    // Cada fila trae el total, pero una página fuera de rango no trae filas.
+    // En ese caso se pide una sola fila al inicio para recuperar el total real.
+    let total = totalDe(filas);
+    if (filas.length === 0 && pagina > 1) {
+      total = totalDe(await this.buscar(cliente, undefined, undefined, 1, 0, dto.q));
+    }
+
     return {
       datos: filas.map(aPrestamoHistorial),
-      // Cada fila trae el total; una página vacía no trae filas y el total es 0.
-      total: totalDe(filas),
+      total,
+      pagina,
+      porPagina,
     };
   }
 

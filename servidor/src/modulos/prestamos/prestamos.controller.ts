@@ -114,6 +114,8 @@ export class PrestamosController {
           },
         ],
         total: 12,
+        pagina: 1,
+        porPagina: 8,
       },
     },
   })

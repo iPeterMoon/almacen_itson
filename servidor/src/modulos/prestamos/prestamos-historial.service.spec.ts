@@ -139,6 +139,8 @@ describe('PrestamosService', () => {
           },
         ],
         total: 12,
+        pagina: 1,
+        porPagina: 8,
       });
     });
 
@@ -215,7 +217,51 @@ describe('PrestamosService', () => {
     it('sin coincidencias responde datos vacíos y total 0', async () => {
       const { servicio } = crear({}, [{ data: null, error: null }]);
 
-      expect(await servicio.historial('token', {})).toEqual({ datos: [], total: 0 });
+      expect(await servicio.historial('token', {})).toEqual({
+        datos: [],
+        total: 0,
+        pagina: 1,
+        porPagina: 8,
+      });
+    });
+
+    it('en una página fuera de rango recupera el total con una sonda al inicio', async () => {
+      const { servicio, rpc } = crear({}, [
+        { data: [], error: null },
+        { data: [{ ...FILA_HISTORIAL, total_resultados: 12 }], error: null },
+      ]);
+
+      const resultado = await servicio.historial('token', { pagina: 3 });
+
+      expect(resultado).toEqual({
+        datos: [],
+        total: 12,
+        pagina: 3,
+        porPagina: 8,
+      });
+      expect(rpc).toHaveBeenNthCalledWith(2, 'buscar_prestamos', {
+        p_seguimientos: undefined,
+        p_trabajador_id: undefined,
+        p_limite: 1,
+        p_desplazar: 0,
+      });
+    });
+
+    it('la sonda del total conserva el texto de búsqueda', async () => {
+      const { servicio, rpc } = crear({}, [
+        { data: [], error: null },
+        { data: [{ ...FILA_HISTORIAL, total_resultados: 4 }], error: null },
+      ]);
+
+      await servicio.historial('token', { pagina: 2, q: 'taladro' });
+
+      expect(rpc).toHaveBeenNthCalledWith(2, 'buscar_prestamos', {
+        p_seguimientos: undefined,
+        p_trabajador_id: undefined,
+        p_limite: 1,
+        p_desplazar: 0,
+        p_texto: 'taladro',
+      });
     });
 
     it('propaga un error de negocio de la RPC', async () => {

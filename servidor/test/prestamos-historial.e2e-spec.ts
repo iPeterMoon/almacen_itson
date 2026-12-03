@@ -141,6 +141,8 @@ describe('Préstamos, historial y detalle (e2e)', () => {
           },
         ],
         total: 2,
+        pagina: 1,
+        porPagina: 8,
       });
       expect(base.supabase.clienteDeUsuario).toHaveBeenCalledWith('valido');
     });
@@ -158,6 +160,33 @@ describe('Préstamos, historial y detalle (e2e)', () => {
         p_limite: 10,
         p_desplazar: 10,
         p_texto: 'taladro',
+      });
+    });
+
+    it('en una página fuera de rango recupera el total real', async () => {
+      base.funcion('buscar_prestamos', (parametros) =>
+        Number(parametros.p_limite) === 1 && Number(parametros.p_desplazar) === 0
+          ? ok([{ ...FILA_HISTORIAL, total_resultados: 2 }])
+          : ok([]),
+      );
+
+      const res = await http()
+        .get(`${RUTA}/historial`)
+        .query({ pagina: '5' })
+        .set(autenticado())
+        .expect(200);
+
+      expect(res.body).toEqual({
+        datos: [],
+        total: 2,
+        pagina: 5,
+        porPagina: 8,
+      });
+      expect(base.rpc).toHaveBeenNthCalledWith(2, 'buscar_prestamos', {
+        p_seguimientos: undefined,
+        p_trabajador_id: undefined,
+        p_limite: 1,
+        p_desplazar: 0,
       });
     });
 
