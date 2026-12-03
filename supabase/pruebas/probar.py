@@ -1119,6 +1119,10 @@ caso("HU10 E5", "El devuelto trae su fecha de devolución y condición", CEN,
 caso("Seg", "Náinari no encuentra préstamos de Centro", NAI, buscar_prestamos("'hidro'"), contiene="[]")
 caso("Seg", "El supervisor jefe encuentra los de su campus adicional", JEFE,
      buscar_prestamos("'hidro'"), contiene="[ACT-704,ACT-703,ACT-702,ACT-701,ACT-700]")
+caso("Seg", "Un usuario desactivado no encuentra préstamos", None,
+     f"begin; update usuarios set activo = false where id = '{CEN}'; "
+     f"set local role authenticated; set local request.jwt.claim.sub = '{CEN}'; "
+     "select 'filas='||count(*) from buscar_prestamos('hidro'); rollback", contiene="filas=0")
 caso("Seg", "Sin sesión no se buscan préstamos", "anon", "select * from buscar_prestamos()", espera="permission denied")
 
 cuadre = admin("""select count(*) from existencias e where e.cantidad <>
