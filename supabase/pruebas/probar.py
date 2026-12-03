@@ -502,6 +502,22 @@ caso("HU10", "Marcar aviso como leído", CEN,
 caso("Seg", "No se puede alterar el texto de un aviso", CEN,
      "update notificaciones set mensaje = 'x'", espera="permission denied")
 
+# AI-106: el estado y los días se cuentan igual, por días calendario de Hermosillo. Cada
+# caso mueve la fecha prevista del taladro ACT-201 y la deshace con rollback.
+def seguimiento_si_vence(dias, hora):
+    return (f"begin; update prestamos set fecha_prevista = v.f, prestado_en = v.f - interval '3 days' "
+            f"from (select ((now() at time zone 'America/Hermosillo')::date + {dias} + time '{hora}') "
+            f"at time zone 'America/Hermosillo' as f) v where activo_id = {ACT201} and estado = 'ACTIVO'; "
+            f"set local role authenticated; set local request.jwt.claim.sub = '{CEN}'; "
+            f"select seguimiento||'|'||coalesce(dias_restantes, dias_retraso) from vista_seguimiento_prestamos "
+            f"where activo_id = {ACT201}; rollback")
+caso("HU10 E3", "Vence mañana a las 23:59: próximo a vencer aunque falten más de 24 horas", None,
+     seguimiento_si_vence(1, '23:59'), contiene="PROXIMO_A_VENCER|1")
+caso("HU10", "Vence pasado mañana a las 00:01: vigente con 2 días", None,
+     seguimiento_si_vence(2, '00:01'), contiene="VIGENTE|2")
+caso("HU10", "Venció hoy a las 00:00: vencido con 0 días de retraso", None,
+     seguimiento_si_vence(0, '00:00'), contiene="VENCIDO|0")
+
 # ---------- HU9: devoluciones ----------
 PR104 = admin(f"select id from prestamos where activo_id={ACT104} and estado='ACTIVO'")
 PR200 = admin(f"select id from prestamos where activo_id={ACT200} and estado='ACTIVO'")
@@ -543,6 +559,130 @@ caso("Kardex", "Salida de varias ubicaciones cuando una no alcanza", CEN,
      "select count(distinct m.ubicacion_id)||'|'||(select existencia from buscar_productos('CD-123')) "
      "from boletas b join boletas_materiales bm on bm.boleta_id=b.id "
      "join movimientos_inventario m on m.boleta_material_id=bm.id where b.solicitante_nombre='Inventario'", contiene="2|1.000")
+
+# ---------- HU9: revisión de devolución y robo/extravío contra la HU ----------
+# Activos propios para no depender del estado que dejaron las pruebas anteriores:
+# ACT-400 buen estado, ACT-401 dañado, ACT-402 retraso, ACT-403 robo.
+caso("HU9", "Activos para revisar la devolución", CEN,
+     activo('ACT-400', 'Esmeriladora', 'GWS 700', 'GWS-400') + "; " + activo('ACT-401', 'Pulidora', 'GPO 950', 'GPO-401')
+     + "; " + activo('ACT-402', 'Sierra caladora', 'GST 700', 'GST-402') + "; " + activo('ACT-403', 'Nivel láser', 'GLL 30', 'GLL-403'),
+     contiene="DISPONIBLE")
+A400 = admin("select id from activos where codigo='ACT-400'")
+A401 = admin("select id from activos where codigo='ACT-401'")
+A402 = admin("select id from activos where codigo='ACT-402'")
+A403 = admin("select id from activos where codigo='ACT-403'")
+caso("HU9", "Se prestan los cuatro a Juan por 3 días", CEN,
+     f"select estado from crear_boleta(p_herramientas=>'[{{\"activo_id\":{A400},\"dias_prestamo\":3}},"
+     f"{{\"activo_id\":{A401},\"dias_prestamo\":3}},{{\"activo_id\":{A402},\"dias_prestamo\":3}},"
+     f"{{\"activo_id\":{A403},\"dias_prestamo\":3}}]', p_trabajador_id=>{JUAN}, {FIRMAS})", contiene="ENTREGADA")
+PR400 = admin(f"select id from prestamos where activo_id={A400} and estado='ACTIVO'")
+PR401 = admin(f"select id from prestamos where activo_id={A401} and estado='ACTIVO'")
+PR402 = admin(f"select id from prestamos where activo_id={A402} and estado='ACTIVO'")
+PR403 = admin(f"select id from prestamos where activo_id={A403} and estado='ACTIVO'")
+
+def devolver(prestamo_id, condicion, extra="", campus=CEN_ID):
+    return (f"registrar_devolucion({prestamo_id}, '{condicion}', '{campus}/t.png', '{campus}/a.png'{extra})")
+
+# Otro campus: nadie fuera de Centro cierra ni reporta sus préstamos.
+caso("Seg", "Náinari no registra la devolución de un préstamo de Centro", NAI,
+     f"select * from {devolver(PR402, 'BUEN_ESTADO', campus=NAI_ID)}", espera="SIN_PERMISO")
+caso("Seg", "Náinari no reporta el robo de un préstamo de Centro", NAI,
+     f"select reportar_robo_extravio({PR403}, 'No es de su campus')", espera="SIN_PERMISO")
+caso("Seg", "Firmas de otro campus no sirven para la devolución", CEN,
+     f"select * from {devolver(PR402, 'BUEN_ESTADO', campus=NAI_ID)}", espera="FIRMA_INVALIDA")
+caso("Seg", "Los préstamos siguen abiertos tras los intentos rechazados", CEN,
+     f"select string_agg(estado, ',' order by id) from prestamos where id in ({PR402}, {PR403})",
+     contiene="ACTIVO,ACTIVO")
+caso("Seg", "Náinari no ve los préstamos de Centro en el seguimiento", NAI,
+     f"select 'visibles='||count(*) from vista_seguimiento_prestamos where prestamo_id in ({PR402}, {PR403})",
+     contiene="visibles=0")
+caso("Seg", "Sin sesión no se registra una devolución", "anon",
+     f"select * from {devolver(PR400, 'BUEN_ESTADO')}", espera="permission denied")
+caso("Seg", "La app no escribe devoluciones sin la función", CEN,
+     f"insert into devoluciones (folio, prestamo_id, condicion, dias_retraso, firma_entrega_path, firma_recibe_path) "
+     f"values ('DEV-X', {PR400}, 'BUEN_ESTADO', 0, '{CEN_ID}/t.png', '{CEN_ID}/a.png')", espera="permission denied")
+caso("Seg", "Préstamo inexistente al devolver", CEN,
+     f"select * from {devolver(999999, 'BUEN_ESTADO')}", espera="PRESTAMO_NO_EXISTE")
+caso("Seg", "Préstamo inexistente al reportar robo", CEN,
+     "select reportar_robo_extravio(999999, 'No existe')", espera="PRESTAMO_NO_EXISTE")
+
+# E1: buen estado a tiempo.
+caso("HU9 E1", "Buen estado a tiempo: folio DEV, sin retraso y activo Disponible", CEN,
+     f"select left(folio, 4)||'|'||dias_retraso||'|'||estado_activo from {devolver(PR400, 'BUEN_ESTADO')}",
+     contiene="DEV-|0|DISPONIBLE")
+caso("HU9 E1", "Cierra el préstamo y registra fecha y hora de la devolución", CEN,
+     "select p.estado||'|'||d.condicion||'|'||(d.devuelto_en > now() - interval '1 minute')||'|'||"
+     "coalesce(d.descripcion_dano, 'sin daño') from prestamos p join devoluciones d on d.prestamo_id = p.id "
+     f"where p.id = {PR400}", contiene="DEVUELTO|BUEN_ESTADO|true|sin daño")
+caso("HU9 E1", "Retira el resguardo: el activo queda Disponible y sin custodio", CEN,
+     validar('ACT-400'), contiene="ACT-400|DISPONIBLE|sin custodio|sin fecha")
+caso("HU9 E1", "El seguimiento lo muestra devuelto con su fecha de devolución", CEN,
+     "select seguimiento||'|'||dias_retraso||'|'||(devuelto_en is not null) from vista_seguimiento_prestamos "
+     f"where prestamo_id = {PR400}", contiene="DEVUELTO|0|true")
+caso("HU9 E1", "Ya devuelto se puede volver a prestar", CEN,
+     f"select string_agg(codigo, ',') from validar_activo('ACT-400') where estado = 'DISPONIBLE'", contiene="ACT-400")
+
+# E2: dañado.
+caso("HU9 E2", "Condición distinta de buen estado o dañado se rechaza", CEN,
+     f"select * from {devolver(PR401, 'REGULAR')}", espera="CONDICION_INVALIDA")
+caso("HU9 E2", "Dañado con descripción de solo espacios se rechaza", CEN,
+     "select * from " + devolver(PR401, 'DANADO', ", '   '"), espera="DESCRIPCION_REQUERIDA")
+caso("HU9 E2", "Tras los rechazos el préstamo sigue abierto", CEN,
+     f"select estado from prestamos where id = {PR401}", contiene="ACTIVO")
+caso("HU9 E2", "Dañado con descripción deja el activo En reparación", CEN,
+     "select estado_activo from " + devolver(PR401, 'DANADO', ", '  Disco flojo  '"), contiene="EN_REPARACION")
+caso("HU9 E2", "Cierra el préstamo y guarda la descripción sin espacios de más", CEN,
+     "select p.estado||'|'||d.condicion||'|'||d.descripcion_dano from prestamos p "
+     f"join devoluciones d on d.prestamo_id = p.id where p.id = {PR401}", contiene="DEVUELTO|DANADO|Disco flojo")
+caso("HU9 E2", "La bitácora del activo registra el daño", CEN,
+     "select estado_nuevo||'|'||motivo from historial_estados_activo "
+     f"where activo_id = {A401} order by id desc limit 1", contiene="EN_REPARACION|Devuelto dañado: Disco flojo")
+caso("HU9 E2", "Un activo en reparación no se presta", CEN, prestamo(MARIA, A401, 1), espera="ACTIVO_NO_DISPONIBLE")
+
+# E3: los días de retraso son días de Hermosillo, no de UTC. Venció ayer a una hora
+# elegida para que las dos cuentas no coincidan: a las 23:30 si en Hermosillo aún no son
+# las 17:00 (en UTC ese vencimiento ya es "hoy": daría 0) y a las 16:00 si ya pasaron
+# (en UTC hoy ya es "mañana": daría 2). En Hermosillo siempre es 1 día. El ajuste y la
+# devolución van en la misma transacción para que now() sea el mismo.
+VENCE_AYER = ("((now() at time zone 'America/Hermosillo')::date - 1 + "
+              "case when extract(hour from now() at time zone 'America/Hermosillo') < 17 "
+              "then time '23:30' else time '16:00' end) at time zone 'America/Hermosillo'")
+caso("HU9 E3", "Devolución tardía: 1 día de retraso contado en hora de Hermosillo", None,
+     f"update prestamos p set fecha_prevista = v.f, prestado_en = v.f - interval '3 days' "
+     f"from (select {VENCE_AYER} as f) v where p.id = {PR402}; "
+     f"set role authenticated; set request.jwt.claim.sub = '{CEN}'; "
+     f"select 'retraso='||dias_retraso from {devolver(PR402, 'BUEN_ESTADO')}", contiene="retraso=1")
+caso("HU9 E3", "El retraso queda guardado en el historial del trabajador", CEN,
+     "select estado||'|'||dias_retraso||'|'||custodio from vista_seguimiento_prestamos "
+     f"where trabajador_id = {JUAN} and prestamo_id = {PR402}", contiene="DEVUELTO|1|Juan Pérez Soto")
+caso("HU9 E3", "El retraso guardado es el de la devolución", CEN,
+     f"select 'retraso='||dias_retraso from devoluciones where prestamo_id = {PR402}", contiene="retraso=1")
+
+# E4: robo o extravío.
+caso("HU9 E4", "Robo con declaración: folio ROB", CEN,
+     f"select left(reportar_robo_extravio({PR403}, '  Se la llevaron del taller  '), 4)", contiene="ROB-")
+caso("HU9 E4", "Conserva la declaración, la fecha del reporte y quién lo registró", CEN,
+     f"select declaracion||'|'||(reportado_en > now() - interval '1 minute')||'|'||(creado_por = '{CEN}') "
+     f"from reportes_robo_extravio where prestamo_id = {PR403}", contiene="Se la llevaron del taller|true|true")
+caso("HU9 E4", "Cierra el préstamo y conserva custodio y fecha de préstamo", CEN,
+     "select estado||'|'||seguimiento||'|'||custodio||'|'||(prestado_en is not null) "
+     f"from vista_seguimiento_prestamos where prestamo_id = {PR403}",
+     contiene="ROBO_EXTRAVIO|ROBO_EXTRAVIO|Juan Pérez Soto|true")
+caso("HU9 E4", "Sale de los disponibles", CEN,
+     "select 'disponibles='||count(*) from activos where codigo = 'ACT-403' and estado = 'DISPONIBLE'",
+     contiene="disponibles=0")
+
+# Préstamo ya cerrado: ni devolución ni robo dos veces, ni uno después del otro.
+caso("HU9", "No se reporta robo de un préstamo ya devuelto", CEN,
+     f"select reportar_robo_extravio({PR400}, 'Tarde')", espera="PRESTAMO_CERRADO")
+caso("HU9", "No se devuelve un préstamo reportado como robado", CEN,
+     f"select * from {devolver(PR403, 'BUEN_ESTADO')}", espera="PRESTAMO_CERRADO")
+caso("HU9", "No se reporta dos veces el mismo robo", CEN,
+     f"select reportar_robo_extravio({PR403}, 'Otra vez')", espera="PRESTAMO_CERRADO")
+caso("HU9", "Cada préstamo cerrado tiene un solo registro de cierre", CEN,
+     "select (select count(*) from devoluciones where prestamo_id in "
+     f"({PR400}, {PR401}, {PR402}, {PR403}))||'|'||(select count(*) from reportes_robo_extravio "
+     f"where prestamo_id in ({PR400}, {PR401}, {PR402}, {PR403}))", contiene="3|1")
 
 # ---------- Firmas (Storage) ----------
 caso("Firmas", "Firma de otro campus se rechaza", CEN,
@@ -912,6 +1052,95 @@ caso("HU11 Imp", "Claves extra de herramienta se ignoran", CEN,
      contiene='"importadas": 1')
 caso("Seg", "Otro campus no puede importar en Centro", CEN,
      f"select importar_entregas('{IMP_JSON}'::jsonb, {NAI_ID})", espera="SIN_PERMISO")
+
+# ---------- HU10: búsqueda de préstamos (AI-107) ----------
+# buscar_prestamos(texto, seguimientos, trabajador, límite, desplazamiento). Cinco equipos
+# propios, uno por seguimiento: ACT-700 vigente, 701 próximo, 702 vencido, 703 devuelto, 704 robo.
+caso("HU10 E5", "Equipos para la búsqueda", CEN,
+     "; ".join(activo(f'ACT-70{n}', 'Máquina hidrolavadora', 'K5', f'HID-70{n}') for n in range(5)),
+     contiene="DISPONIBLE")
+A70 = [admin(f"select id from activos where codigo='ACT-70{n}'") for n in range(5)]
+
+def prestar_varios(trabajador, numeros):
+    herramientas = ",".join(f'{{"activo_id":{A70[n]},"dias_prestamo":3}}' for n in numeros)
+    return (f"select estado from crear_boleta(p_herramientas=>'[{herramientas}]', "
+            f"p_trabajador_id=>{trabajador}, {FIRMAS})")
+caso("HU10 E5", "Se prestan a Juan (700, 702, 703)", CEN, prestar_varios(JUAN, (0, 2, 3)), contiene="ENTREGADA")
+caso("HU10 E5", "Se prestan a María (701, 704)", CEN, prestar_varios(MARIA, (1, 4)), contiene="ENTREGADA")
+# Cada uno un día más reciente que el anterior, para comprobar el orden.
+for n, prevista in enumerate(("10 days", "12 hours", "-1 days", "10 days", "10 days")):
+    admin(f"update prestamos set prestado_en = now() - interval '{5 - n} days', "
+          f"fecha_prevista = now() + interval '{prevista}' where activo_id = {A70[n]}")
+PR703 = admin(f"select id from prestamos where activo_id={A70[3]}")
+PR704 = admin(f"select id from prestamos where activo_id={A70[4]}")
+caso("HU10 E5", "Se devuelve ACT-703", CEN, f"select left(folio, 4) from {devolver(PR703, 'BUEN_ESTADO')}", contiene="DEV-")
+caso("HU10 E5", "Se reporta el robo de ACT-704", CEN,
+     f"select left(reportar_robo_extravio({PR704}, 'Se perdió'), 4)", contiene="ROB-")
+
+def buscar_prestamos(*args, columnas="'['||coalesce(string_agg(codigo, ',' order by orden), '')||']'"):
+    return (f"select {columnas} from (select *, row_number() over () as orden "
+            f"from buscar_prestamos({', '.join(str(a) for a in args)})) x")
+caso("HU10 E5", "Por equipo, sin acentos ni mayúsculas, del más reciente al más antiguo", CEN,
+     buscar_prestamos("'MAQUINA hidro'"), contiene="[ACT-704,ACT-703,ACT-702,ACT-701,ACT-700]")
+caso("HU10 E5", "Por código en minúsculas y con espacios", CEN, buscar_prestamos("'  act-702 '"), contiene="[ACT-702]")
+caso("HU10 E5", "Por solicitante sin acentos encuentra todos los de Juan", CEN,
+     buscar_prestamos("'juan perez soto'", columnas="'juan='||(bool_and(custodio = 'Juan Pérez Soto') and count(*) = "
+                      "(select count(*) from vista_seguimiento_prestamos where custodio = 'Juan Pérez Soto'))"),
+     contiene="juan=true")
+caso("HU10 E5", "Sin coincidencias no devuelve préstamos", CEN, buscar_prestamos("'zzz'"), contiene="[]")
+for seguimiento, codigo in (("VIGENTE", "ACT-700"), ("PROXIMO_A_VENCER", "ACT-701"), ("VENCIDO", "ACT-702"),
+                            ("DEVUELTO", "ACT-703"), ("ROBO_EXTRAVIO", "ACT-704")):
+    caso("HU10 E5", f"Solo {seguimiento}", CEN, buscar_prestamos("'hidro'", f"'{{{seguimiento}}}'"), contiene=f"[{codigo}]")
+caso("HU10 E5", "Varios seguimientos: los abiertos del panel", CEN,
+     buscar_prestamos("'hidro'", "'{VIGENTE,PROXIMO_A_VENCER,VENCIDO}'"), contiene="[ACT-702,ACT-701,ACT-700]")
+caso("HU10 E5", "Seguimientos vacíos no filtran", CEN,
+     buscar_prestamos("'hidro'", "'{}'"), contiene="[ACT-704,ACT-703,ACT-702,ACT-701,ACT-700]")
+caso("HU10 E5", "Un seguimiento desconocido no devuelve préstamos", CEN,
+     buscar_prestamos("'hidro'", "'{OTRO}'"), contiene="[]")
+caso("HU10 E5", "Por custodio", CEN, buscar_prestamos("'hidro'", "null", MARIA), contiene="[ACT-704,ACT-701]")
+caso("HU10 E5", "Texto, seguimiento y custodio a la vez", CEN,
+     buscar_prestamos("'hidro'", "'{VENCIDO,DEVUELTO,ROBO_EXTRAVIO}'", JUAN), contiene="[ACT-703,ACT-702]")
+caso("HU10 E5", "Sin filtros devuelve todos los préstamos del campus", CEN,
+     buscar_prestamos("null", "null", "null", 1,
+                      columnas="'todos='||(min(total_resultados) = (select count(*) from vista_seguimiento_prestamos))"),
+     contiene="todos=true")
+caso("HU10 E5", "Primera página de 2", CEN,
+     buscar_prestamos("'hidro'", "null", "null", 2, 0), contiene="[ACT-704,ACT-703]")
+caso("HU10 E5", "La segunda página sigue sin repetir", CEN,
+     buscar_prestamos("'hidro'", "null", "null", 2, 2), contiene="[ACT-702,ACT-701]")
+caso("HU10 E5", "El total no depende de la página", CEN,
+     buscar_prestamos("'hidro'", "null", "null", 2, 2,
+                      columnas="'total='||min(total_resultados)||'|'||max(total_resultados)"), contiene="total=5|5")
+caso("HU10 E5", "Devuelve los datos del equipo y los días de retraso", CEN,
+     buscar_prestamos("'ACT-702'", columnas="modelo||'|'||numero_serie||'|'||dias_retraso||'|'||(dias_restantes is null)"),
+     contiene="K5|HID-702|1|true")
+caso("HU10 E5", "El devuelto trae su fecha de devolución y condición", CEN,
+     buscar_prestamos("'ACT-703'", columnas="(devuelto_en is not null)||'|'||condicion"), contiene="true|BUEN_ESTADO")
+caso("HU10 E5", "El guion bajo no es comodín", CEN, buscar_prestamos("'ACT_70'"), contiene="[]")
+caso("HU10 E5", "El porcentaje no es comodín", CEN, buscar_prestamos("'%'"), contiene="[]")
+caso("HU10 E5", "Límite nulo usa 50", CEN,
+     buscar_prestamos("null", "null", "null", "null",
+                      columnas="'filas='||(count(*) = least(50, min(total_resultados)))"), contiene="filas=true")
+caso("HU10 E5", "Límite 0 devuelve al menos una fila", CEN,
+     buscar_prestamos("'hidro'", "null", "null", 0), contiene="[ACT-704]")
+caso("HU10 E5", "Límite enorme se recorta a 1000", CEN,
+     buscar_prestamos("null", "null", "null", 1000000,
+                      columnas="'filas='||(count(*) = least(1000, min(total_resultados)))"), contiene="filas=true")
+caso("HU10 E5", "Desplazamiento negativo empieza en la primera página", CEN,
+     buscar_prestamos("'hidro'", "null", "null", 2, -1), contiene="[ACT-704,ACT-703]")
+caso("Seg", "Náinari no encuentra préstamos de Centro", NAI, buscar_prestamos("'hidro'"), contiene="[]")
+caso("Seg", "Si el equipo pasa a Náinari, Náinari no ve sus préstamos de Centro", None,
+     f"begin; update activos set ubicacion_id = (select u.id from ubicaciones u join almacenes al "
+     f"on al.id = u.almacen_id where al.campus_id = {NAI_ID} limit 1) where id = {A70[0]}; "
+     f"set local role authenticated; set local request.jwt.claim.sub = '{NAI}'; "
+     "select 'filas='||count(*) from buscar_prestamos('ACT-700'); rollback", contiene="filas=0")
+caso("Seg", "El supervisor jefe encuentra los de su campus adicional", JEFE,
+     buscar_prestamos("'hidro'"), contiene="[ACT-704,ACT-703,ACT-702,ACT-701,ACT-700]")
+caso("Seg", "Un usuario desactivado no encuentra préstamos", None,
+     f"begin; update usuarios set activo = false where id = '{CEN}'; "
+     f"set local role authenticated; set local request.jwt.claim.sub = '{CEN}'; "
+     "select 'filas='||count(*) from buscar_prestamos('hidro'); rollback", contiene="filas=0")
+caso("Seg", "Sin sesión no se buscan préstamos", "anon", "select * from buscar_prestamos()", espera="permission denied")
 
 cuadre = admin("""select count(*) from existencias e where e.cantidad <>
   (select coalesce(sum(m.cantidad),0) from movimientos_inventario m where m.producto_id=e.producto_id and m.ubicacion_id=e.ubicacion_id)""")

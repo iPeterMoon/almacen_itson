@@ -24,10 +24,12 @@ type ManejadorRpc = (parametros: Record<string, unknown>) => RespuestaFalsa;
 
 const METODOS = [
   'select',
+  'update',
   'eq',
   'in',
   'ilike',
   'or',
+  'is',
   'gte',
   'lte',
   'order',

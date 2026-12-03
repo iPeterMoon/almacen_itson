@@ -145,6 +145,14 @@ describe('HU8: préstamo de herramientas y boleta combinada (API + base de prueb
     return (res.body.datos as { codigo: string }[]).map((encontrado) => encontrado.codigo);
   }
 
+  // Códigos que muestra el buscador de activos de la boleta: disponibles y en préstamo,
+  // sin los de baja, robo/extravío ni en reparación (AI-44).
+  async function buscarVigentes(activo: ActivoDePrueba): Promise<string[]> {
+    const ruta = `/activos?soloVigentes=true&texto=${activo.codigo}`;
+    const res = await responder(200, get(ruta));
+    return (res.body.datos as { codigo: string }[]).map((encontrado) => encontrado.codigo);
+  }
+
   const crearBoleta = (
     herramientas: { activo: ActivoDePrueba; dias: number }[],
     materiales: { productoId: number; cantidad: number }[] = [],
@@ -216,6 +224,7 @@ describe('HU8: préstamo de herramientas y boleta combinada (API + base de prueb
 
     it('la búsqueda encuentra el activo y la validación lo da por prestable', async () => {
       expect(await buscarPrestables(activo)).toEqual([activo.codigo]);
+      expect(await buscarVigentes(activo)).toEqual([activo.codigo]);
 
       const res = await responder(200, validar(activo));
       expect(res.body).toMatchObject({
@@ -247,6 +256,8 @@ describe('HU8: préstamo de herramientas y boleta combinada (API + base de prueb
 
     it('ya prestado, la búsqueda no lo ofrece y la validación da custodio y fecha', async () => {
       expect(await buscarPrestables(activo)).toEqual([]);
+      // El buscador de la boleta sí lo sigue mostrando, como "En préstamo".
+      expect(await buscarVigentes(activo)).toEqual([activo.codigo]);
 
       const res = await responder(200, validar(activo));
       expect(res.body).toMatchObject({
@@ -276,6 +287,8 @@ describe('HU8: préstamo de herramientas y boleta combinada (API + base de prueb
       await datosNainari.cambiarEstado(activo, estado);
 
       expect(await buscarPrestables(activo)).toEqual([]);
+      // AI-44: el buscador de la boleta tampoco lo muestra.
+      expect(await buscarVigentes(activo)).toEqual([]);
       const validacion = await responder(200, validar(activo));
       expect(validacion.body).toMatchObject({
         activo: { estado },

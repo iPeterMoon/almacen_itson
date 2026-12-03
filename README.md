@@ -48,6 +48,20 @@ El flujo de ventanilla y su historial se exponen en `servidor/src/modulos/ventan
 Todas requieren `Authorization: Bearer <token>`. El contrato completo, con ejemplos y roles,
 está en Swagger (`/docs`).
 
+## API de préstamos
+
+El panel, el historial y el detalle de préstamos se exponen en
+`servidor/src/modulos/prestamos/`:
+
+| Método | Ruta                            | Qué hace                                                              |
+| ------ | ------------------------------- | --------------------------------------------------------------------- |
+| `GET`  | `/api/v1/prestamos`             | Panel de préstamos activos con filtros por estado y custodio, conteos por seguimiento y paginación |
+| `GET`  | `/api/v1/prestamos/historial`   | Historial paginado de activos, devueltos y robo/extravío; busca por código, herramienta o solicitante (`q`), devuelve `cumplimiento` (`A_TIEMPO`, `CON_RETRASO`, etc.) y la respuesta incluye `total`, `pagina` y `porPagina` |
+| `GET`  | `/api/v1/prestamos/:id`         | Detalle con activo, solicitante, fechas, cumplimiento y, si existe, devolución o reporte de robo; responde 404 para préstamos de otro campus |
+
+Todas requieren `Authorization: Bearer <token>` y la RLS limita los préstamos a los campus del
+usuario. El contrato completo está en Swagger (`/docs`).
+
 ## API de catálogo
 
 La búsqueda de materiales para la boleta se expone en `servidor/src/modulos/catalogo-inventario/`:
@@ -55,6 +69,19 @@ La búsqueda de materiales para la boleta se expone en `servidor/src/modulos/cat
 | Método | Ruta                          | Qué hace                                                                 |
 | ------ | ----------------------------- | ------------------------------------------------------------------------ |
 | `GET`  | `/api/v1/catalogo/productos`  | Busca por código, nombre o alias (`texto`, 2 a 100 caracteres) solo productos con existencia en los campus del usuario; `limite` 8 por defecto, máximo 50 |
+
+## API de alertas
+
+Los avisos de préstamos vencidos se exponen en
+`servidor/src/modulos/alertas/`:
+
+| Método  | Ruta                              | Qué hace                                                                 |
+| ------- | --------------------------------- | ------------------------------------------------------------------------ |
+| `GET`   | `/api/v1/notificaciones`          | Genera una vez al día los avisos de préstamos vencidos de los campus del usuario y devuelve los no leídos con su conteo (`noLeidas`) |
+| `PATCH` | `/api/v1/notificaciones/leidas`   | Marca como leído un aviso (`{ "id": 12 }`) o todos los no leídos si se omite el body; devuelve `actualizadas` y el conteo restante |
+
+Ambas requieren `Authorization: Bearer <token>`. La base (`obtener_notificaciones` y RLS)
+decide qué está vencido y limita los avisos al usuario autenticado.
 
 ## API de listas para la boleta
 
@@ -66,7 +93,7 @@ números, espacios y `. - / # '`), `pagina` y `limite` (8 por defecto, máximo 5
 | ------ | ----------------------------- | --------------------------------------------------------------------- |
 | `GET`  | `/api/v1/trabajadores`        | Solicitantes registrados con sus zonas (ventanilla)                    |
 | `GET`  | `/api/v1/usuarios/supervisores` | Supervisores registrados: solo sugerencias para el campo "Autorizó"   |
-| `GET`  | `/api/v1/activos`             | Herramientas por código, nombre o serie (parcial, sin distinguir mayúsculas; el código exacto va primero aunque por nombre cayera fuera de la página); `soloPrestables=true` o `estado=DISPONIBLE` para prestar (préstamos) |
+| `GET`  | `/api/v1/activos`             | Herramientas por código, nombre o serie (parcial, sin distinguir mayúsculas; el código exacto va primero aunque por nombre cayera fuera de la página); `soloPrestables=true` o `estado=DISPONIBLE` para prestar (préstamos); `soloVigentes=true` solo DISPONIBLE y EN_PRESTAMO (buscador de la boleta, sin baja, robo/extravío ni reparación) |
 | `POST` | `/api/v1/activos/validar`     | Valida un activo antes de prestarlo: estado, custodio, fecha prevista y vencidos del solicitante |
 
 ## Tipos de Supabase

@@ -235,6 +235,37 @@ describe('ActivosService', () => {
     expect(consulta.range).toHaveBeenCalledWith(0, 7);
   });
 
+  it('soloVigentes=true trae DISPONIBLE y EN_PRESTAMO, sin baja, robo ni reparación', async () => {
+    const { servicio, consulta } = crear({ data: [], error: null, count: 0 });
+
+    await servicio.listar(almacenista('token'), { soloVigentes: true, estado: 'DE_BAJA' });
+
+    expect(consulta.eq).not.toHaveBeenCalled();
+    expect(consulta.in).toHaveBeenCalledWith('estado', ['DISPONIBLE', 'EN_PRESTAMO']);
+  });
+
+  it('soloVigentes también filtra las dos consultas de la búsqueda con texto', async () => {
+    const { servicio, consultaExacta, consultaNormal } = crearConBusquedaEnDosPartes(
+      { data: [], error: null, count: 0 },
+      { data: [], error: null, count: 0 },
+    );
+
+    await servicio.listar(almacenista('token'), { texto: 'tal', soloVigentes: true });
+
+    for (const c of [consultaExacta, consultaNormal]) {
+      expect(c.in).toHaveBeenCalledWith('estado', ['DISPONIBLE', 'EN_PRESTAMO']);
+    }
+  });
+
+  it('soloPrestables prevalece sobre soloVigentes', async () => {
+    const { servicio, consulta } = crear({ data: [], error: null, count: 0 });
+
+    await servicio.listar(almacenista('token'), { soloPrestables: true, soloVigentes: true });
+
+    expect(consulta.in).not.toHaveBeenCalled();
+    expect(consulta.eq).toHaveBeenCalledWith('estado', 'DISPONIBLE');
+  });
+
   it('soloPrestables=false no filtra por estado', async () => {
     const { servicio, consulta } = crear({ data: [], error: null, count: 0 });
 

@@ -29,15 +29,15 @@ class Activo {
   final String? ubicacion;
 
   factory Activo.fromJson(Map<String, dynamic> json) => Activo(
-        id: (json['id'] as num).toInt(),
-        codigo: json['codigo'] as String,
-        nombre: json['nombre'] as String,
-        modelo: json['modelo'] as String,
-        numeroSerie: json['numeroSerie'] as String,
-        estado: json['estado'] as String,
-        almacen: (json['almacen'] as Map<String, dynamic>?)?['nombre'] as String?,
-        ubicacion: json['ubicacion'] as String?,
-      );
+    id: (json['id'] as num).toInt(),
+    codigo: json['codigo'] as String,
+    nombre: json['nombre'] as String,
+    modelo: json['modelo'] as String,
+    numeroSerie: json['numeroSerie'] as String,
+    estado: json['estado'] as String,
+    almacen: (json['almacen'] as Map<String, dynamic>?)?['nombre'] as String?,
+    ubicacion: json['ubicacion'] as String?,
+  );
 }
 
 // Respuesta de POST /activos/validar (HU8 E2, E3 y E5). No registra nada.
@@ -65,7 +65,8 @@ class ValidacionActivoApi {
   // SUPUESTO: el servidor aún no lo manda; si llega se muestra la fecha y hora del préstamo.
   final String? prestadoEn;
 
-  factory ValidacionActivoApi.fromJson(Map<String, dynamic> json) => ValidacionActivoApi(
+  factory ValidacionActivoApi.fromJson(Map<String, dynamic> json) =>
+      ValidacionActivoApi(
         activo: Activo.fromJson(json['activo'] as Map<String, dynamic>),
         prestable: json['prestable'] as bool,
         solicitanteConVencido: json['solicitanteConVencido'] as bool? ?? false,
@@ -81,11 +82,14 @@ class ActivosRepositorio {
 
   final Dio _dio;
 
-  // [soloPrestables] true trae solo los DISPONIBLE, para la boleta.
+  // [soloPrestables] true trae solo los DISPONIBLE.
+  // [soloVigentes] true trae solo los DISPONIBLE y EN_PRESTAMO: el buscador de la
+  // boleta no ofrece activos de baja, robo/extravío ni en reparación (AI-44).
   // [estado] se conserva por compatibilidad con quienes aún filtran por estado.
   Future<PaginaApi<Activo>> buscar({
     String? texto,
     bool? soloPrestables,
+    bool? soloVigentes,
     String? estado,
     int? pagina,
     int? limite,
@@ -97,6 +101,7 @@ class ActivosRepositorio {
         queryParameters: {
           if (t != null && t.isNotEmpty) 'texto': t,
           'soloPrestables': ?soloPrestables,
+          'soloVigentes': ?soloVigentes,
           'estado': ?estado,
           'pagina': ?pagina,
           'limite': ?limite,
@@ -111,7 +116,10 @@ class ActivosRepositorio {
   // Valida un activo antes de prestarlo. Con [trabajadorId] también revisa si el
   // solicitante tiene préstamos vencidos. Si el código no existe en los campus del
   // usuario lanza ErrorNegocio ACTIVO_NO_ENCONTRADO (404).
-  Future<ValidacionActivoApi> validar({required String codigo, int? trabajadorId}) async {
+  Future<ValidacionActivoApi> validar({
+    required String codigo,
+    int? trabajadorId,
+  }) async {
     try {
       final respuesta = await _dio.post<Map<String, dynamic>>(
         '/activos/validar',

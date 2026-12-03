@@ -3,7 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Cache } from 'cache-manager';
 import { CacheBusquedaPorCampus } from '../../comun/cache/cache-busqueda-campus';
 import { LIMITE_LISTA_POR_DEFECTO } from '../../comun/dto/paginacion.dto';
-import type { ListarActivosDto } from './dto/listar-activos.dto';
+import { estadosAFiltrar, type ListarActivosDto } from './dto/listar-activos.dto';
 
 // Caché del servidor para GET /activos (HU8, AI-49), por campus según la política
 // RLS activos_leer (ver CacheBusquedaPorCampus).
@@ -18,11 +18,11 @@ export class CacheActivosService extends CacheBusquedaPorCampus<ListarActivosDto
     super(cache, 'activos');
   }
 
-  // El filtro es el estado que de verdad se consulta: soloPrestables prevalece y
-  // equivale a estado=DISPONIBLE (ver ActivosService).
+  // El filtro son los estados que de verdad se consultan (estadosAFiltrar):
+  // soloPrestables equivale a estado=DISPONIBLE y comparten respuesta.
   protected partesDeClave(dto: ListarActivosDto) {
     return [
-      dto.soloPrestables ? 'DISPONIBLE' : (dto.estado ?? ''),
+      estadosAFiltrar(dto).join(','),
       dto.texto ?? '',
       dto.pagina ?? 1,
       dto.limite ?? LIMITE_LISTA_POR_DEFECTO,

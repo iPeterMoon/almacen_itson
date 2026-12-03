@@ -65,4 +65,14 @@ describe('ListarActivosDto', () => {
       'soloPrestables',
     ]);
   });
+
+  it('convierte soloVigentes y rechaza otro valor que no sea true/false', async () => {
+    expect((await validar(ListarActivosDto, { soloVigentes: 'true' })).dto.soloVigentes).toBe(true);
+    expect((await validar(ListarActivosDto, { soloVigentes: 'false' })).dto.soloVigentes).toBe(
+      false,
+    );
+    expect((await validar(ListarActivosDto, { soloVigentes: '1' })).campos).toEqual([
+      'soloVigentes',
+    ]);
+  });
 });
