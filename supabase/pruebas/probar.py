@@ -1101,8 +1101,8 @@ caso("HU10 E5", "Por custodio", CEN, buscar_prestamos("'hidro'", "null", MARIA),
 caso("HU10 E5", "Texto, seguimiento y custodio a la vez", CEN,
      buscar_prestamos("'hidro'", "'{VENCIDO,DEVUELTO,ROBO_EXTRAVIO}'", JUAN), contiene="[ACT-703,ACT-702]")
 caso("HU10 E5", "Sin filtros devuelve todos los préstamos del campus", CEN,
-     buscar_prestamos("null", "null", "null", 1000,
-                      columnas="'todos='||(count(*) = (select count(*) from vista_seguimiento_prestamos))"),
+     buscar_prestamos("null", "null", "null", 1,
+                      columnas="'todos='||(min(total_resultados) = (select count(*) from vista_seguimiento_prestamos))"),
      contiene="todos=true")
 caso("HU10 E5", "Primera página de 2", CEN,
      buscar_prestamos("'hidro'", "null", "null", 2, 0), contiene="[ACT-704,ACT-703]")
