@@ -1116,7 +1116,24 @@ caso("HU10 E5", "Devuelve los datos del equipo y los días de retraso", CEN,
      contiene="K5|HID-702|1|true")
 caso("HU10 E5", "El devuelto trae su fecha de devolución y condición", CEN,
      buscar_prestamos("'ACT-703'", columnas="(devuelto_en is not null)||'|'||condicion"), contiene="true|BUEN_ESTADO")
+caso("HU10 E5", "El guion bajo no es comodín", CEN, buscar_prestamos("'ACT_70'"), contiene="[]")
+caso("HU10 E5", "El porcentaje no es comodín", CEN, buscar_prestamos("'%'"), contiene="[]")
+caso("HU10 E5", "Límite nulo usa 50", CEN,
+     buscar_prestamos("null", "null", "null", "null",
+                      columnas="'filas='||(count(*) = least(50, min(total_resultados)))"), contiene="filas=true")
+caso("HU10 E5", "Límite 0 devuelve al menos una fila", CEN,
+     buscar_prestamos("'hidro'", "null", "null", 0), contiene="[ACT-704]")
+caso("HU10 E5", "Límite enorme se recorta a 1000", CEN,
+     buscar_prestamos("null", "null", "null", 1000000,
+                      columnas="'filas='||(count(*) = least(1000, min(total_resultados)))"), contiene="filas=true")
+caso("HU10 E5", "Desplazamiento negativo empieza en la primera página", CEN,
+     buscar_prestamos("'hidro'", "null", "null", 2, -1), contiene="[ACT-704,ACT-703]")
 caso("Seg", "Náinari no encuentra préstamos de Centro", NAI, buscar_prestamos("'hidro'"), contiene="[]")
+caso("Seg", "Si el equipo pasa a Náinari, Náinari no ve sus préstamos de Centro", None,
+     f"begin; update activos set ubicacion_id = (select u.id from ubicaciones u join almacenes al "
+     f"on al.id = u.almacen_id where al.campus_id = {NAI_ID} limit 1) where id = {A70[0]}; "
+     f"set local role authenticated; set local request.jwt.claim.sub = '{NAI}'; "
+     "select 'filas='||count(*) from buscar_prestamos('ACT-700'); rollback", contiene="filas=0")
 caso("Seg", "El supervisor jefe encuentra los de su campus adicional", JEFE,
      buscar_prestamos("'hidro'"), contiene="[ACT-704,ACT-703,ACT-702,ACT-701,ACT-700]")
 caso("Seg", "Un usuario desactivado no encuentra préstamos", None,

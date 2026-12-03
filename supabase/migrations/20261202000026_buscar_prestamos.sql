@@ -14,10 +14,16 @@
 -- ubicación préstamo por préstamo, y el total (count(*) over ()) obliga a
 -- revisarlos todos: con 20,000 préstamos el historial tardaba 45 s; así tarda
 -- menos de medio segundo y devuelve las mismas filas. crear_boleta solo presta
--- activos del campus de la boleta, por eso basta el campus del activo.
+-- activos del campus de la boleta; aun así se exige también el campus de la
+-- boleta (lo que pedía la RLS de boletas), por si algún día un equipo cambia de
+-- campus: el campus nuevo no debe ver los préstamos anteriores.
 --
 -- p_seguimientos: VIGENTE, PROXIMO_A_VENCER, VENCIDO, DEVUELTO, ROBO_EXTRAVIO.
 -- Null o vacío no filtra.
+--
+-- p_texto se busca literal: % y _ no son comodines. p_limite va de 1 a 1000
+-- (null = 50) y p_desplazar no baja de 0, para que un valor raro no devuelva
+-- todo el campus ni un error.
 --
 --   select * from buscar_prestamos('taladro', '{VENCIDO}', null, 20, 0)
 -- =====================================================================
@@ -41,7 +47,14 @@ language sql stable security definer set search_path = public, privado as $$
          v.seguimiento, v.dias_restantes, v.dias_retraso, v.condicion,
          count(*) over ()
     from vista_seguimiento_prestamos v
+         -- Texto con \ % _ escapados para el like.
+         cross join (select '%' || replace(replace(replace(sin_acentos(btrim(p_texto)),
+                       '\', '\\'), '%', '\%'), '_', '\_') || '%' as patron) t
    where v.campus_id in (select mis_campus())
+     and exists (select 1 from prestamos p
+                   join boletas_herramientas bh on bh.id = p.boleta_herramienta_id
+                   join boletas b on b.id = bh.boleta_id
+                  where p.id = v.prestamo_id and b.campus_id in (select mis_campus()))
          -- El seguimiento se calcula; el estado está guardado. Vigente, próximo y
          -- vencido siempre son préstamos ACTIVO: se descartan antes los cerrados.
      and v.estado = any (array(
@@ -51,11 +64,12 @@ language sql stable security definer set search_path = public, privado as $$
      and (coalesce(cardinality(p_seguimientos), 0) = 0 or v.seguimiento = any (p_seguimientos))
      and (p_trabajador_id is null or v.trabajador_id = p_trabajador_id)
      and (nullif(btrim(p_texto), '') is null
-          or sin_acentos(v.codigo) like '%' || sin_acentos(btrim(p_texto)) || '%'
-          or sin_acentos(v.herramienta) like '%' || sin_acentos(btrim(p_texto)) || '%'
-          or sin_acentos(v.custodio) like '%' || sin_acentos(btrim(p_texto)) || '%')
+          or sin_acentos(v.codigo) like t.patron escape '\'
+          or sin_acentos(v.herramienta) like t.patron escape '\'
+          or sin_acentos(v.custodio) like t.patron escape '\')
    order by v.prestado_en desc, v.prestamo_id desc
-   limit p_limite offset p_desplazar
+   limit least(greatest(coalesce(p_limite, 50), 1), 1000)
+  offset greatest(coalesce(p_desplazar, 0), 0)
 $$;
 
 comment on function public.buscar_prestamos(text, text[], bigint, int, int) is
