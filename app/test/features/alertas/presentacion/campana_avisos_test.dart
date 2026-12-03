@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:almacen_itson/core/errores/error_negocio.dart';
 import 'package:almacen_itson/features/alertas/datos/notificacion.dart';
 import 'package:almacen_itson/features/alertas/datos/notificaciones_repositorio.dart';
@@ -18,11 +20,17 @@ class RepositorioAvisosFalso implements NotificacionesRepositorio {
   ErrorNegocio? errorAlMarcar;
   int consultas = 0;
   final marcados = <int?>[];
+  // Si no es null, listar() responde con lo que había al pedirlo, pero hasta
+  // que la prueba completa este Completer (simula una red lenta).
+  Completer<void>? pausaListar;
 
   @override
   Future<NotificacionesDelUsuario> listar() async {
     consultas++;
-    return NotificacionesDelUsuario(notificaciones: List.of(avisos), noLeidas: avisos.length);
+    final respuesta =
+        NotificacionesDelUsuario(notificaciones: List.of(avisos), noLeidas: avisos.length);
+    if (pausaListar != null) await pausaListar!.future;
+    return respuesta;
   }
 
   @override
@@ -144,6 +152,38 @@ void main() {
         throwsA(isA<ErrorNegocio>()),
       );
       expect(c.read(notificacionesProvider).value!.noLeidas, 1);
+    });
+
+    test('una recarga lenta no devuelve un aviso que ya se marcó', () async {
+      final repo = RepositorioAvisosFalso([aviso(1), aviso(2)]);
+      final c = await contenedor(repo, conSesion: sesion());
+      await c.read(notificacionesProvider.future);
+
+      repo.pausaListar = Completer<void>();
+      final recarga = c.read(notificacionesProvider.notifier).recargar();
+      await c.read(notificacionesProvider.notifier).marcarLeida(aviso(1));
+      repo.pausaListar!.complete();
+      await recarga;
+
+      final r = c.read(notificacionesProvider).value!;
+      expect(r.notificaciones.map((n) => n.id), [2]);
+      expect(r.noLeidas, 1);
+    });
+
+    test('una recarga que termina después de cerrar sesión no falla ni deja avisos', () async {
+      final repo = RepositorioAvisosFalso([aviso(1)]);
+      final c = await contenedor(repo, conSesion: sesion());
+      await c.read(notificacionesProvider.future);
+
+      repo.pausaListar = Completer<void>();
+      final recarga = c.read(notificacionesProvider.notifier).recargar();
+      await c.read(controladorSesionProvider.notifier).cerrarSesion();
+      // Fuerza la reconstrucción sin sesión antes de que llegue la respuesta.
+      expect((await c.read(notificacionesProvider.future)).noLeidas, 0);
+      repo.pausaListar!.complete();
+      await recarga;
+
+      expect(c.read(notificacionesProvider).value!.noLeidas, 0);
     });
   });
 
