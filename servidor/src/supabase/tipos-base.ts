@@ -1735,11 +1735,11 @@ export type Database = {
         }
         Returns: {
           codigo: string
-          condicion: string
+          condicion: string | null
           custodio: string
-          devuelto_en: string
-          dias_restantes: number
-          dias_retraso: number
+          devuelto_en: string | null
+          dias_restantes: number | null
+          dias_retraso: number | null
           fecha_prevista: string
           folio: string
           herramienta: string
@@ -1749,7 +1749,7 @@ export type Database = {
           prestamo_id: number
           seguimiento: string
           total_resultados: number
-          trabajador_id: number
+          trabajador_id: number | null
         }[]
       }
       buscar_productos: {
