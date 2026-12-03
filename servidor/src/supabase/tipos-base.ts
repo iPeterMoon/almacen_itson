@@ -1725,6 +1725,33 @@ export type Database = {
           total_resultados: number
         }[]
       }
+      buscar_prestamos: {
+        Args: {
+          p_desplazar?: number
+          p_limite?: number
+          p_seguimientos?: string[]
+          p_texto?: string
+          p_trabajador_id?: number
+        }
+        Returns: {
+          codigo: string
+          condicion: string | null
+          custodio: string
+          devuelto_en: string | null
+          dias_restantes: number | null
+          dias_retraso: number | null
+          fecha_prevista: string
+          folio: string
+          herramienta: string
+          modelo: string
+          numero_serie: string
+          prestado_en: string
+          prestamo_id: number
+          seguimiento: string
+          total_resultados: number
+          trabajador_id: number | null
+        }[]
+      }
       buscar_productos: {
         Args: {
           p_almacen_id?: number
