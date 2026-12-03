@@ -35,13 +35,20 @@ class _RepoFalso extends HistorialEntregasRepositorio {
       Pagina(items: const [], total: 0, pagina: pagina, porPagina: porPagina);
 
   @override
-  Future<ArchivoHistorial> exportar({String consulta = '', DateTime? desde, DateTime? hasta}) async {
+  Future<ArchivoHistorial> exportar({
+    String consulta = '',
+    DateTime? desde,
+    DateTime? hasta,
+  }) async {
     consultasExportadas.add(consulta);
     fechasExportadas.add((desde, hasta));
     await pendiente?.future;
     if (error != null) throw error!;
     return ArchivoHistorial(
-        nombre: 'historial-entregas-2026-11-25.xlsx', bytes: _excel, total: total);
+      nombre: 'historial-entregas-2026-11-25.xlsx',
+      bytes: _excel,
+      total: total,
+    );
   }
 }
 
@@ -53,7 +60,10 @@ class _GuardadorFalso implements GuardadorArchivos {
   final List<Uint8List> archivos = [];
 
   @override
-  Future<String> guardarEnDescargas({required String nombre, required Uint8List bytes}) async {
+  Future<String> guardarEnDescargas({
+    required String nombre,
+    required Uint8List bytes,
+  }) async {
     if (error != null) throw error!;
     nombres.add(nombre);
     archivos.add(bytes);
@@ -75,6 +85,9 @@ class _GuardadorFalso implements GuardadorArchivos {
     ],
   );
   addTearDown(c.dispose);
+  // El historial se descarta cuando nadie lo escucha (AI-76). En la app lo escucha la
+  // pantalla; aquí se escucha a mano para que conserve la búsqueda y las fechas.
+  c.listen(historialEntregasProvider, (_, _) {});
   return (c: c, repo: r, guardador: g);
 }
 
@@ -121,19 +134,27 @@ void main() {
     final historial = c.read(historialEntregasProvider.notifier);
     await c.read(historialEntregasProvider.future);
     await historial.buscar('jose');
-    await historial.filtrarPorFechas(DateTime(2026, 11, 3), hasta: DateTime(2026, 11, 24));
+    await historial.filtrarPorFechas(
+      DateTime(2026, 11, 3),
+      hasta: DateTime(2026, 11, 24),
+    );
 
     await c.read(exportarHistorialProvider.notifier).exportar();
 
     expect(repo.consultasExportadas, ['jose']);
-    expect(repo.fechasExportadas, [(DateTime(2026, 11, 3), DateTime(2026, 11, 24))]);
+    expect(repo.fechasExportadas, [
+      (DateTime(2026, 11, 3), DateTime(2026, 11, 24)),
+    ]);
   });
 
   test('al quitar el rango de fechas vuelve a exportar sin fechas', () async {
     final (:c, :repo, guardador: _) = _crear();
     final historial = c.read(historialEntregasProvider.notifier);
     await c.read(historialEntregasProvider.future);
-    await historial.filtrarPorFechas(DateTime(2026, 11, 3), hasta: DateTime(2026, 11, 24));
+    await historial.filtrarPorFechas(
+      DateTime(2026, 11, 3),
+      hasta: DateTime(2026, 11, 24),
+    );
     await historial.limpiarFechas();
 
     await c.read(exportarHistorialProvider.notifier).exportar();
@@ -164,25 +185,32 @@ void main() {
     expect(resultado.recortado, isTrue);
   });
 
-  test('mientras exporta está cargando y un segundo toque no inicia otra descarga', () async {
-    final repo = _RepoFalso()..pendiente = Completer<void>();
-    final (:c, repo: _, :guardador) = _crear(repo: repo);
-    await c.read(historialEntregasProvider.future);
-    final exportar = c.read(exportarHistorialProvider.notifier);
+  test(
+    'mientras exporta está cargando y un segundo toque no inicia otra descarga',
+    () async {
+      final repo = _RepoFalso()..pendiente = Completer<void>();
+      final (:c, repo: _, :guardador) = _crear(repo: repo);
+      await c.read(historialEntregasProvider.future);
+      final exportar = c.read(exportarHistorialProvider.notifier);
 
-    final primera = exportar.exportar();
-    expect(c.read(exportarHistorialProvider).isLoading, isTrue);
-    await exportar.exportar();
+      final primera = exportar.exportar();
+      expect(c.read(exportarHistorialProvider).isLoading, isTrue);
+      await exportar.exportar();
 
-    repo.pendiente!.complete();
-    await primera;
-    expect(repo.consultasExportadas, hasLength(1));
-    expect(guardador.nombres, hasLength(1));
-    expect(c.read(exportarHistorialProvider).isLoading, isFalse);
-  });
+      repo.pendiente!.complete();
+      await primera;
+      expect(repo.consultasExportadas, hasLength(1));
+      expect(guardador.nombres, hasLength(1));
+      expect(c.read(exportarHistorialProvider).isLoading, isFalse);
+    },
+  );
 
   test('si el servidor falla queda el error y no se guarda nada', () async {
-    const fallo = ErrorNegocio('PETICION_INVALIDA', 'La petición tiene datos inválidos.', estadoHttp: 400);
+    const fallo = ErrorNegocio(
+      'PETICION_INVALIDA',
+      'La petición tiene datos inválidos.',
+      estadoHttp: 400,
+    );
     final (:c, repo: _, :guardador) = _crear(repo: _RepoFalso(error: fallo));
     await c.read(historialEntregasProvider.future);
 
@@ -190,14 +218,21 @@ void main() {
 
     final estado = c.read(exportarHistorialProvider);
     expect(estado.hasError, isTrue);
-    expect((estado.error! as ErrorNegocio).mensaje, 'La petición tiene datos inválidos.');
+    expect(
+      (estado.error! as ErrorNegocio).mensaje,
+      'La petición tiene datos inválidos.',
+    );
     expect(guardador.nombres, isEmpty);
   });
 
   test('si no se puede guardar en Descargas queda ese error', () async {
-    const fallo = ErrorNegocio(GuardadorArchivosDispositivo.codigoNoGuardado,
-        GuardadorArchivosDispositivo.mensajeNoGuardado);
-    final (:c, repo: _, guardador: _) = _crear(guardador: _GuardadorFalso(error: fallo));
+    const fallo = ErrorNegocio(
+      GuardadorArchivosDispositivo.codigoNoGuardado,
+      GuardadorArchivosDispositivo.mensajeNoGuardado,
+    );
+    final (:c, repo: _, guardador: _) = _crear(
+      guardador: _GuardadorFalso(error: fallo),
+    );
     await c.read(historialEntregasProvider.future);
 
     await c.read(exportarHistorialProvider.notifier).exportar();
@@ -208,7 +243,9 @@ void main() {
   });
 
   test('después de un error se puede volver a exportar', () async {
-    final repo = _RepoFalso(error: const ErrorNegocio('SIN_CONEXION', 'Sin conexión.'));
+    final repo = _RepoFalso(
+      error: const ErrorNegocio('SIN_CONEXION', 'Sin conexión.'),
+    );
     final (:c, repo: _, guardador: _) = _crear(repo: repo);
     await c.read(historialEntregasProvider.future);
     final exportar = c.read(exportarHistorialProvider.notifier);

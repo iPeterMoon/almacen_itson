@@ -225,14 +225,15 @@ class EntregaController extends Notifier<EntregaState> {
 
   void reiniciar() {
     state = const EntregaState();
-    _limpiarBusquedas();
+    _reiniciarTablas();
   }
 
-  // Los textos de búsqueda viven en providers que sobreviven al cambio de paso, pero
-  // los campos de texto se crean vacíos al volver. Si no se limpian, la tabla queda
-  // filtrada con la barra en blanco. Se limpian al salir de un paso y al empezar
-  // una boleta. (Los filtros de categoría, tipo y almacén sí se ven en pantalla y se conservan.)
-  void _limpiarBusquedas() {
+  // Los textos de búsqueda y la página de cada tabla viven en providers que
+  // sobreviven al cambio de paso, pero los campos de texto se crean vacíos al volver.
+  // Si no se reinician, la tabla queda filtrada con la barra en blanco o en la página
+  // donde se dejó (AI-86, AI-63). Se reinician al salir de un paso y al empezar una
+  // boleta. (Los filtros de categoría, tipo y almacén sí se ven en pantalla y se conservan.)
+  void _reiniciarTablas() {
     if (ref.read(consultaSolicitantesProvider).isNotEmpty) {
       ref.read(consultaSolicitantesProvider.notifier).set('');
     }
@@ -242,19 +243,24 @@ class EntregaController extends Notifier<EntregaState> {
     if (ref.read(filtroMaterialesProvider).consulta.isNotEmpty) {
       ref.read(filtroMaterialesProvider.notifier).setConsulta('');
     }
+    // La página vuelve a la 1 aunque no hubiera búsqueda: borrar el texto solo la
+    // reinicia cuando había algo escrito.
+    ref.read(paginaSolicitantesProvider.notifier).set(1);
+    ref.read(paginaMaterialesProvider.notifier).set(1);
+    ref.read(paginaActivosProvider.notifier).set(1);
   }
 
   // --- Navegación entre pasos ---
   void avanzar() {
     if (state.paso < 3 && state.puedeAvanzar()) {
       state = state.copyWith(paso: state.paso + 1);
-      _limpiarBusquedas();
+      _reiniciarTablas();
     }
   }
 
   void retroceder() {
     if (state.paso == 0) return;
-    _limpiarBusquedas();
+    _reiniciarTablas();
     // AI-32: regresar no borra las firmas. Solo se borran si después cambian los
     // materiales, los equipos o quién recibe (ver EntregaState._firmasVigentes).
     state = state.copyWith(paso: state.paso - 1, error: null);

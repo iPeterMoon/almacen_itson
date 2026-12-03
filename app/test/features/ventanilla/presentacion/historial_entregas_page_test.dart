@@ -1149,4 +1149,85 @@ void main() {
   test('el controlador pide 9 filas por página, como el Figma', () {
     expect(HistorialEntregasControlador.porPagina, 9);
   });
+
+  // AI-76: al salir del historial (por ejemplo, al cerrar sesión) y volver a entrar,
+  // la pantalla se crea con la búsqueda y las fechas vacías. La tabla tiene que
+  // coincidir: página 1 y sin filtros, no la página y los filtros de antes.
+  group('al volver a entrar al historial', () {
+    Future<void> salirYVolver(WidgetTester tester, GoRouter router) async {
+      router.go(
+        rutaNuevaEntrega,
+      ); // reemplaza el historial: la pantalla se desmonta
+      await tester.pumpAndSettle();
+      expect(find.byType(HistorialEntregasPage), findsNothing);
+      router.go(rutaHistorialEntregas);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('la paginación vuelve a la página 1', (tester) async {
+      final repo = _RepoFalso();
+      final (_, router) = await _abrir(tester, repo);
+      await tester.tap(find.text('Siguiente'));
+      await tester.pumpAndSettle();
+      expect(repo.paginasPedidas.last, 2);
+
+      await salirYVolver(tester, router);
+
+      expect(repo.paginasPedidas.last, 1);
+      expect(
+        find.text('ENT-2026-0020'),
+        findsOneWidget,
+        reason: 'primera fila de la página 1',
+      );
+    });
+
+    testWidgets(
+      'la búsqueda y las fechas no quedan aplicadas con los campos vacíos',
+      (tester) async {
+        final repo = _RepoFalso();
+        final (c, router) = await _abrir(tester, repo);
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Buscar por solicitante o folio'),
+          'solicitante 1',
+        );
+        await tester.pump(HistorialEntregasPage.esperaBusqueda);
+        await c
+            .read(historialEntregasProvider.notifier)
+            .filtrarPorFechas(
+              DateTime(2026, 10, 1),
+              hasta: DateTime(2026, 10, 31),
+            );
+        await tester.pumpAndSettle();
+
+        await salirYVolver(tester, router);
+
+        expect(repo.consultas.last, '');
+        expect(repo.desdes.last, isNull);
+        expect(repo.hastas.last, isNull);
+        expect(find.text('Mostrando 9 de 20 registros'), findsOneWidget);
+      },
+    );
+
+    testWidgets('abrir "+ Nueva entrega" y regresar conserva la página', (
+      tester,
+    ) async {
+      final repo = _RepoFalso();
+      final (_, router) = await _abrir(tester, repo);
+      await tester.tap(find.text('Siguiente'));
+      await tester.pumpAndSettle();
+
+      // push deja el historial debajo: al regresar sigue donde estaba.
+      router.push(rutaNuevaEntrega);
+      await tester.pumpAndSettle();
+      router.pop();
+      await tester.pumpAndSettle();
+
+      expect(repo.paginasPedidas.last, 2);
+      expect(
+        find.text('ENT-2026-0011'),
+        findsOneWidget,
+        reason: 'primera fila de la página 2',
+      );
+    });
+  });
 }
