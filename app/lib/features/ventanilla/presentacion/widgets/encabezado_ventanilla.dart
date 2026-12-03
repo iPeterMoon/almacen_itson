@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/tema/tema.dart';
+import '../../../alertas/presentacion/campana_avisos.dart';
 import '../../../autenticacion/presentacion/sesion_controlador.dart';
 
 /// Encabezado común de todas las pantallas de Ventanilla (Figma): título,
@@ -28,12 +29,7 @@ class EncabezadoVentanilla extends ConsumerWidget implements PreferredSizeWidget
         ],
       ),
       actions: [
-        _BotonEncabezado(
-          tooltip: 'Notificaciones',
-          icono: Icons.notifications_none_outlined,
-          // Pendiente: la sección de alertas aún no existe (feature alertas/).
-          onPressed: () {},
-        ),
+        const CampanaAvisos(),
         const SizedBox(width: 12),
         _BotonEncabezado(
           tooltip: 'Cerrar sesión',

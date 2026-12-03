@@ -106,6 +106,8 @@ ServidorApiFalso _servidorBase() {
   final s = ServidorApiFalso();
   // Pantalla principal (HU11): historial de entregas, vacío en estas pruebas.
   s.en('GET /boletas/historial', (_) => const RespuestaApi.ok({'datos': [], 'total': 0}));
+  // Campana del encabezado (HU10 E4): se consulta al entrar, sin avisos en estas pruebas.
+  s.en('GET /notificaciones', (_) => const RespuestaApi.ok({'notificaciones': [], 'noLeidas': 0}));
   s.en('GET /trabajadores', (_) => const RespuestaApi.ok({
         'datos': [_trabajador],
         'total': 1,
