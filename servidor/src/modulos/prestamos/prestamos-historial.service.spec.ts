@@ -43,7 +43,7 @@ const FILA_DETALLE = {
   dias_prestamo: 3,
   prestado_en: '2026-11-20T10:00:00.000Z',
   fecha_prevista: '2026-11-23T10:00:00.000Z',
-  estado: 'VIGENTE',
+  estado: 'ACTIVO',
   seguimiento: 'VIGENTE',
   dias_restantes: 1,
   dias_retraso: null,
@@ -186,7 +186,7 @@ describe('PrestamosService', () => {
           seguimiento: 'DEVUELTO',
           dias_retraso: 2,
           devuelto_en: '2026-12-02T16:00:00.000Z',
-          condicion: 'CON_DANO',
+          condicion: 'DANADO',
           total_resultados: 3,
         },
         {
@@ -208,7 +208,7 @@ describe('PrestamosService', () => {
       ]);
       expect(resultado.datos[1]).toMatchObject({
         devueltoEn: '2026-12-02T16:00:00.000Z',
-        condicion: 'CON_DANO',
+        condicion: 'DANADO',
       });
     });
 
@@ -250,7 +250,7 @@ describe('PrestamosService', () => {
         boletaFolio: 'BOL-2026-0045',
         numeroSolicitud: 'SOL-2026-008',
         campusId: 1,
-        estado: 'VIGENTE',
+        estado: 'ACTIVO',
         seguimiento: 'VIGENTE',
         cumplimiento: 'VIGENTE',
         diasRestantes: 1,

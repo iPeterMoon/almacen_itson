@@ -55,7 +55,7 @@ const FILA_DETALLE = {
   dias_prestamo: 3,
   prestado_en: '2026-11-20T10:00:00.000Z',
   fecha_prevista: '2026-11-23T10:00:00.000Z',
-  estado: 'VIGENTE',
+  estado: 'ACTIVO',
   seguimiento: 'VIGENTE',
   dias_restantes: 1,
   dias_retraso: null,
@@ -191,7 +191,7 @@ describe('Préstamos, historial y detalle (e2e)', () => {
         boletaFolio: 'BOL-2026-0045',
         numeroSolicitud: 'SOL-2026-008',
         campusId: 1,
-        estado: 'VIGENTE',
+        estado: 'ACTIVO',
         cumplimiento: 'VIGENTE',
         activo: {
           id: 4,
