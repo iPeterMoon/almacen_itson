@@ -1,4 +1,4 @@
-import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -179,6 +179,15 @@ export class PrestamosController {
       },
     },
   })
+  @ApiBadRequestResponse({
+    description: 'El id no es un número entero positivo válido.',
+    schema: {
+      example: {
+        codigo: 'PETICION_INVALIDA',
+        mensaje: 'El id del préstamo no es válido.',
+      },
+    },
+  })
   @ApiNotFoundResponse({
     description: 'El préstamo no existe o es de otro campus.',
     schema: {
@@ -189,6 +198,11 @@ export class PrestamosController {
     },
   })
   obtener(@UsuarioActual() usuario: UsuarioAutenticado, @Param('id', ParseIntPipe) id: number) {
+    // ParseIntPipe acepta cualquier cadena de dígitos: un id fuera de 2^53
+    // pierde precisión y uno fuera de bigint hace que PostgREST responda 500.
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      throw new BadRequestException('El id del préstamo no es válido.');
+    }
     return this.prestamos.obtener(usuario.token, id);
   }
 }

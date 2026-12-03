@@ -343,6 +343,13 @@ describe('Préstamos, historial y detalle (e2e)', () => {
       expect(base.supabase.clienteDeUsuario).not.toHaveBeenCalled();
     });
 
+    it('responde 400 con un id fuera del rango seguro', async () => {
+      const res = await http().get(`${RUTA}/99999999999999999999`).set(autenticado()).expect(400);
+
+      expect(res.body).toMatchObject({ codigo: 'PETICION_INVALIDA' });
+      expect(base.supabase.clienteDeUsuario).not.toHaveBeenCalled();
+    });
+
     it('responde 401 sin token y no llama a la base', async () => {
       const res = await http().get(`${RUTA}/40`).expect(401);
 
