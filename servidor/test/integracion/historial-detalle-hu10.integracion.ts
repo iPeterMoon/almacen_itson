@@ -24,6 +24,11 @@ const FIRMA_PNG =
 
 const MOTIVO = 'Prueba de integración HU10';
 
+// El nombre se guarda con acentos; la búsqueda debe encontrarlo sin ellos.
+function sinAcentos(texto: string): string {
+  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
 interface Sesion {
   token: string;
   campusId: number;
@@ -123,8 +128,14 @@ describe('HU10: historial y detalle de préstamos (API + base de pruebas)', () =
     const resTrabajadores = await responder(200, get(nainari.token, '/trabajadores?limite=50'));
     const trabajadores = (resTrabajadores.body as { datos: Trabajador[] }).datos;
     const idsConVencido = await datosNainari.trabajadoresConVencido();
-    const sinVencido = trabajadores.find((t) => !idsConVencido.includes(t.id));
-    if (!sinVencido) throw new Error('No hay un trabajador sin préstamos vencidos en Náinari.');
+    // La prueba de acentos necesita un primer nombre con diacríticos. Se prefiere
+    // uno sin préstamos vencidos, pero un vencido no bloquea crear la boleta.
+    const conNombreAcentuado = trabajadores.filter(
+      (t) => sinAcentos(t.nombre.split(' ')[0]) !== t.nombre.split(' ')[0],
+    );
+    const sinVencido =
+      conNombreAcentuado.find((t) => !idsConVencido.includes(t.id)) ?? conNombreAcentuado[0];
+    if (!sinVencido) throw new Error('No hay un trabajador con acentos en el nombre en Náinari.');
     solicitante = sinVencido;
 
     activo = await datosNainari.crearActivo('Taladro HU10');
@@ -246,10 +257,10 @@ describe('HU10: historial y detalle de préstamos (API + base de pruebas)', () =
 
     it('busca por el custodio sin exigir acentos', async () => {
       const primerNombre = solicitante.nombre.split(' ')[0];
-      const res = await historial(
-        nainari.token,
-        `q=${encodeURIComponent(primerNombre)}&porPagina=50`,
-      );
+      const sinAcento = sinAcentos(primerNombre);
+      expect(sinAcento).not.toBe(primerNombre);
+
+      const res = await historial(nainari.token, `q=${encodeURIComponent(sinAcento)}&porPagina=50`);
 
       expect(res.datos).toContainEqual(expect.objectContaining({ id: prestamoId }));
     });
