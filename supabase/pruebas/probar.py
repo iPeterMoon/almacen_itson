@@ -1053,6 +1053,74 @@ caso("HU11 Imp", "Claves extra de herramienta se ignoran", CEN,
 caso("Seg", "Otro campus no puede importar en Centro", CEN,
      f"select importar_entregas('{IMP_JSON}'::jsonb, {NAI_ID})", espera="SIN_PERMISO")
 
+# ---------- HU10: búsqueda de préstamos (AI-107) ----------
+# buscar_prestamos(texto, seguimientos, trabajador, límite, desplazamiento). Cinco equipos
+# propios, uno por seguimiento: ACT-700 vigente, 701 próximo, 702 vencido, 703 devuelto, 704 robo.
+caso("HU10 E5", "Equipos para la búsqueda", CEN,
+     "; ".join(activo(f'ACT-70{n}', 'Máquina hidrolavadora', 'K5', f'HID-70{n}') for n in range(5)),
+     contiene="DISPONIBLE")
+A70 = [admin(f"select id from activos where codigo='ACT-70{n}'") for n in range(5)]
+
+def prestar_varios(trabajador, numeros):
+    herramientas = ",".join(f'{{"activo_id":{A70[n]},"dias_prestamo":3}}' for n in numeros)
+    return (f"select estado from crear_boleta(p_herramientas=>'[{herramientas}]', "
+            f"p_trabajador_id=>{trabajador}, {FIRMAS})")
+caso("HU10 E5", "Se prestan a Juan (700, 702, 703)", CEN, prestar_varios(JUAN, (0, 2, 3)), contiene="ENTREGADA")
+caso("HU10 E5", "Se prestan a María (701, 704)", CEN, prestar_varios(MARIA, (1, 4)), contiene="ENTREGADA")
+# Cada uno un día más reciente que el anterior, para comprobar el orden.
+for n, prevista in enumerate(("10 days", "12 hours", "-1 days", "10 days", "10 days")):
+    admin(f"update prestamos set prestado_en = now() - interval '{5 - n} days', "
+          f"fecha_prevista = now() + interval '{prevista}' where activo_id = {A70[n]}")
+PR703 = admin(f"select id from prestamos where activo_id={A70[3]}")
+PR704 = admin(f"select id from prestamos where activo_id={A70[4]}")
+caso("HU10 E5", "Se devuelve ACT-703", CEN, f"select left(folio, 4) from {devolver(PR703, 'BUEN_ESTADO')}", contiene="DEV-")
+caso("HU10 E5", "Se reporta el robo de ACT-704", CEN,
+     f"select left(reportar_robo_extravio({PR704}, 'Se perdió'), 4)", contiene="ROB-")
+
+def buscar_prestamos(*args, columnas="'['||coalesce(string_agg(codigo, ',' order by orden), '')||']'"):
+    return (f"select {columnas} from (select *, row_number() over () as orden "
+            f"from buscar_prestamos({', '.join(str(a) for a in args)})) x")
+caso("HU10 E5", "Por equipo, sin acentos ni mayúsculas, del más reciente al más antiguo", CEN,
+     buscar_prestamos("'MAQUINA hidro'"), contiene="[ACT-704,ACT-703,ACT-702,ACT-701,ACT-700]")
+caso("HU10 E5", "Por código en minúsculas y con espacios", CEN, buscar_prestamos("'  act-702 '"), contiene="[ACT-702]")
+caso("HU10 E5", "Por solicitante sin acentos encuentra todos los de Juan", CEN,
+     buscar_prestamos("'juan perez soto'", columnas="'juan='||(bool_and(custodio = 'Juan Pérez Soto') and count(*) = "
+                      "(select count(*) from vista_seguimiento_prestamos where custodio = 'Juan Pérez Soto'))"),
+     contiene="juan=true")
+caso("HU10 E5", "Sin coincidencias no devuelve préstamos", CEN, buscar_prestamos("'zzz'"), contiene="[]")
+for seguimiento, codigo in (("VIGENTE", "ACT-700"), ("PROXIMO_A_VENCER", "ACT-701"), ("VENCIDO", "ACT-702"),
+                            ("DEVUELTO", "ACT-703"), ("ROBO_EXTRAVIO", "ACT-704")):
+    caso("HU10 E5", f"Solo {seguimiento}", CEN, buscar_prestamos("'hidro'", f"'{{{seguimiento}}}'"), contiene=f"[{codigo}]")
+caso("HU10 E5", "Varios seguimientos: los abiertos del panel", CEN,
+     buscar_prestamos("'hidro'", "'{VIGENTE,PROXIMO_A_VENCER,VENCIDO}'"), contiene="[ACT-702,ACT-701,ACT-700]")
+caso("HU10 E5", "Seguimientos vacíos no filtran", CEN,
+     buscar_prestamos("'hidro'", "'{}'"), contiene="[ACT-704,ACT-703,ACT-702,ACT-701,ACT-700]")
+caso("HU10 E5", "Un seguimiento desconocido no devuelve préstamos", CEN,
+     buscar_prestamos("'hidro'", "'{OTRO}'"), contiene="[]")
+caso("HU10 E5", "Por custodio", CEN, buscar_prestamos("'hidro'", "null", MARIA), contiene="[ACT-704,ACT-701]")
+caso("HU10 E5", "Texto, seguimiento y custodio a la vez", CEN,
+     buscar_prestamos("'hidro'", "'{VENCIDO,DEVUELTO,ROBO_EXTRAVIO}'", JUAN), contiene="[ACT-703,ACT-702]")
+caso("HU10 E5", "Sin filtros devuelve todos los préstamos del campus", CEN,
+     buscar_prestamos("null", "null", "null", 1000,
+                      columnas="'todos='||(count(*) = (select count(*) from vista_seguimiento_prestamos))"),
+     contiene="todos=true")
+caso("HU10 E5", "Primera página de 2", CEN,
+     buscar_prestamos("'hidro'", "null", "null", 2, 0), contiene="[ACT-704,ACT-703]")
+caso("HU10 E5", "La segunda página sigue sin repetir", CEN,
+     buscar_prestamos("'hidro'", "null", "null", 2, 2), contiene="[ACT-702,ACT-701]")
+caso("HU10 E5", "El total no depende de la página", CEN,
+     buscar_prestamos("'hidro'", "null", "null", 2, 2,
+                      columnas="'total='||min(total_resultados)||'|'||max(total_resultados)"), contiene="total=5|5")
+caso("HU10 E5", "Devuelve los datos del equipo y los días de retraso", CEN,
+     buscar_prestamos("'ACT-702'", columnas="modelo||'|'||numero_serie||'|'||dias_retraso||'|'||(dias_restantes is null)"),
+     contiene="K5|HID-702|1|true")
+caso("HU10 E5", "El devuelto trae su fecha de devolución y condición", CEN,
+     buscar_prestamos("'ACT-703'", columnas="(devuelto_en is not null)||'|'||condicion"), contiene="true|BUEN_ESTADO")
+caso("Seg", "Náinari no encuentra préstamos de Centro", NAI, buscar_prestamos("'hidro'"), contiene="[]")
+caso("Seg", "El supervisor jefe encuentra los de su campus adicional", JEFE,
+     buscar_prestamos("'hidro'"), contiene="[ACT-704,ACT-703,ACT-702,ACT-701,ACT-700]")
+caso("Seg", "Sin sesión no se buscan préstamos", "anon", "select * from buscar_prestamos()", espera="permission denied")
+
 cuadre = admin("""select count(*) from existencias e where e.cantidad <>
   (select coalesce(sum(m.cantidad),0) from movimientos_inventario m where m.producto_id=e.producto_id and m.ubicacion_id=e.ubicacion_id)""")
 resultados.append((cuadre == "0", "Kardex", "Saldo = suma del historial en cada ubicación", f"descuadres: {cuadre}"))
