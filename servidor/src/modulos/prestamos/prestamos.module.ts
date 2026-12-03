@@ -4,14 +4,17 @@ import { crearCacheEnMemoria } from '../../comun/cache/cache-busqueda-campus';
 import { ActivosController } from './activos.controller';
 import { ActivosService } from './activos.service';
 import { CacheActivosService } from './cache-activos.service';
+import { PrestamosController } from './prestamos.controller';
+import { PrestamosService } from './prestamos.service';
 
-// Módulo 3 Préstamos y Herramientas. Por ahora la búsqueda de activos para la
-// boleta (HU8); el préstamo en sí lo registra crear_boleta en ventanilla, que usa
-// CacheActivosService para descartar la búsqueda guardada al prestar.
+// Módulo 3 Préstamos y Herramientas: la búsqueda de activos para la boleta (HU8) y
+// el panel de préstamos (HU10). El préstamo en sí lo registra crear_boleta en
+// ventanilla, que usa CacheActivosService para descartar la búsqueda guardada al prestar.
 @Module({
-  controllers: [ActivosController],
+  controllers: [ActivosController, PrestamosController],
   providers: [
     ActivosService,
+    PrestamosService,
     CacheActivosService,
     // Caché en memoria del proceso (AI-49); Redis solo si el tráfico lo exige.
     { provide: CACHE_MANAGER, useFactory: crearCacheEnMemoria },
