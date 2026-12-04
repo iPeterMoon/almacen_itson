@@ -1,0 +1,720 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/errores/error_negocio.dart';
+import '../../../../core/tema/tema.dart';
+import '../../../../core/widgets/componentes.dart';
+import '../../../ventanilla/datos/boletas_repositorio.dart'
+    show formatearHoraFecha;
+import '../../datos/prestamo_detalle.dart';
+import '../prestamo_detalle_controlador.dart';
+import 'etiqueta_seguimiento.dart';
+
+/// Barrier del modal: fondo oscuro semitransparente cubriendo toda la pantalla.
+const _barrierColor = Color(0x66000000); // rgba(0,0,0,0.4)
+
+/// Modal reutilizable de **Detalles de un préstamo** (HU10).
+///
+/// Soporta 4 estados (`[PrestamoDetalleEstado]`):
+/// `vencido`, `enPrestamo`, `aTiempo`, `roboExtravio`.
+/// Las etiquetas son HU10 de la app: `A tiempo`, `Quedan X días`, `Retraso de X días`,
+/// `Robo o extravío`. Si está cerrado muestra **condición de devolución** o
+/// **declaración de robo/extravío**. Estilos de la app (`Colores`, Material 3); no web.
+///
+/// `onRegisterReturn` -> flujo HU9 (`POST /prestamos/:id/devolucion`) si lo provee el padre.
+/// `onReportLost` -> callback; **endpoint robo/extravío pendiente**.
+class PrestamoDetalleModal extends StatelessWidget {
+  const PrestamoDetalleModal({
+    super.key,
+    required this.isOpen,
+    required this.onClose,
+    required this.loan,
+    this.onRegisterReturn,
+    this.onReportLost,
+  }) : wrapInDialog = true;
+
+  /// Si false no se muestra nada.
+  final bool isOpen;
+
+  /// Cierra (Cancelar/Cerrar/X + Escape + `Navigator.pop` en el helper).
+  final VoidCallback onClose;
+
+  /// Préstamo con su estado. (`loan`.)
+  final PrestamoDetalle loan;
+
+  /// Registrar devolución (HU9). Null = botón deshabilitado.
+  final VoidCallback? onRegisterReturn;
+
+  /// Reportar robo/extravío. Null = botón deshabilitado; backend pendiente.
+  final VoidCallback? onReportLost;
+
+  /// Si false, no envuelve en `_ModalShell` (uso dentro de `_PrestamoDetalleModalPorId`).
+  final bool wrapInDialog;
+
+  const PrestamoDetalleModal.wrap({
+    super.key,
+    required this.onClose,
+    required this.loan,
+    this.onRegisterReturn,
+    this.onReportLost,
+  }) : isOpen = true,
+       wrapInDialog = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isOpen) return const SizedBox.shrink();
+    final contenido = _contenido(context);
+    if (!wrapInDialog) return contenido;
+    return _ModalShell(onClose: onClose, child: contenido);
+  }
+
+  Widget _contenido(BuildContext context) {
+    final estado = loan.estadoModal;
+    final cerrado = loan.cerrado;
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // --- Encabezado ---
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Detalle del préstamo',
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                        color: Colores.texto,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      loan.folio.isEmpty ? '—' : loan.folio,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Colores.textoSuave,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _PildoraCumplimiento(loan: loan),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Cerrar',
+                onPressed: onClose,
+                icon: const Icon(Icons.close, color: Colores.textoSuave),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          // --- Información general ---
+          const Text(
+            'Información general',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: Colores.textoEtiqueta,
+            ),
+          ),
+          const SizedBox(height: 16),
+          _Fila(label: 'Código de activo', valor: _o(loan.activo.codigo)),
+          _Fila(label: 'Modelo', valor: _o(loan.activo.modelo)),
+          _Fila(label: 'Número de serie', valor: _o(loan.activo.numeroSerie)),
+          _Fila(label: 'Herramienta', valor: _o(loan.activo.nombre)),
+          _Fila(label: 'Solicitante', valor: _solicitante(loan)),
+          _Fila(
+            label: 'Fecha y hora de préstamo',
+            valor: _fecha(loan.prestadoEn),
+          ),
+          _Fila(label: 'Fecha prevista', valor: _fecha(loan.fechaPrevista)),
+          _Fila(
+            label: 'Fecha y hora de devolución',
+            valor: loan.devueltoEn == null ? '—' : _fecha(loan.devueltoEn!),
+          ),
+          _Fila(
+            label: 'Días de préstamo',
+            valor: _diasTexto(loan.diasPrestamo),
+          ),
+          if (loan.boletaFolio != null && loan.boletaFolio!.isNotEmpty)
+            _Fila(label: 'Boleta', valor: loan.boletaFolio!),
+          if (loan.numeroSolicitud != null && loan.numeroSolicitud!.isNotEmpty)
+            _Fila(label: 'Número de solicitud', valor: loan.numeroSolicitud!),
+          // Estado de cumplimiento en una fila propia también (además de la píldora).
+          _Fila(
+            label: 'Estado de cumplimiento',
+            valor: textoCumplimientoDetalle(loan),
+          ),
+          // --- Cerrado ---
+          if (estado == PrestamoDetalleEstado.aTiempo &&
+              loan.devolucion != null) ...[
+            const SizedBox(height: 8),
+            _CondicionDevolucionSeccion(devolucion: loan.devolucion!),
+          ],
+          if (estado == PrestamoDetalleEstado.roboExtravio) ...[
+            const SizedBox(height: 8),
+            _RoboExtravioSeccion(loan: loan),
+          ],
+          // --- Pie ---
+          const SizedBox(height: 28),
+          _Botones(
+            estado: estado,
+            cerrado: cerrado,
+            onClose: onClose,
+            onRegisterReturn: onRegisterReturn,
+            onReportLost: onReportLost,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Overlay + Dialog centrado, bordes redondeados, fondo blanco, Escape cierra.
+class _ModalShell extends StatelessWidget {
+  const _ModalShell({required this.onClose, required this.child});
+
+  final VoidCallback onClose;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Shortcuts(
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.escape): DismissIntent(),
+      },
+      child: Actions(
+        actions: {
+          DismissIntent: CallbackAction<DismissIntent>(
+            onInvoke: (_) {
+              onClose();
+              return null;
+            },
+          ),
+        },
+        child: Focus(
+          autofocus: true,
+          child: Dialog(
+            backgroundColor: Colors.white,
+            insetPadding: const EdgeInsets.all(24),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: Padding(padding: const EdgeInsets.all(32), child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Píldora de estado HU10. Reusa `PildoraEstado`. `Colores` de la app.
+class _PildoraCumplimiento extends StatelessWidget {
+  const _PildoraCumplimiento({required this.loan});
+
+  final PrestamoDetalle loan;
+
+  @override
+  Widget build(BuildContext context) {
+    final (fondo, texto, icono) = _colores(loan.estadoModal);
+    return PildoraEstado(
+      texto: textoCumplimientoDetalle(loan),
+      fondo: fondo,
+      color: texto,
+      icono: icono,
+    );
+  }
+
+  // Colores del panel (HU10): verde=devuelto, azul=a tiempo sin devolver,
+  // amarillo=vencido sin devolver, rojo=robo/extravío.
+  (Color, Color, IconData?) _colores(PrestamoDetalleEstado e) => switch (e) {
+    PrestamoDetalleEstado.aTiempo => (
+      Colores.exitoFondo,
+      Colores.exitoOscuro,
+      Icons.check_circle_outline,
+    ),
+    PrestamoDetalleEstado.enPrestamo => (
+      Colores.infoFondo,
+      Colores.primario,
+      null,
+    ),
+    PrestamoDetalleEstado.vencido => (
+      Colores.avisoFondo,
+      Colores.avisoTexto,
+      Icons.warning_amber_rounded,
+    ),
+    PrestamoDetalleEstado.roboExtravio => (
+      Colores.peligroFondo,
+      Colores.peligro,
+      Icons.error_outline,
+    ),
+  };
+}
+
+/// Fila `label | valor`, fondo gris muy claro, 2 columnas iguales. Estilos de app.
+class _Fila extends StatelessWidget {
+  const _Fila({required this.label, required this.valor});
+
+  final String label;
+  final String valor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colores.filaAlterna,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 13, color: Colores.textoSuave),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              valor,
+              textAlign: TextAlign.left,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: Colores.texto,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// **Si ya se cerró (devuelto): condición de la devolución** (HU9 + HU10).
+class _CondicionDevolucionSeccion extends StatelessWidget {
+  const _CondicionDevolucionSeccion({required this.devolucion});
+
+  final DevolucionDetalle devolucion;
+
+  @override
+  Widget build(BuildContext context) {
+    final cond = devolucion.condicionTipo;
+    return TarjetaSeccion(
+      titulo: 'Condición de la devolución',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Fila(label: 'Condición', valor: cond.etiqueta),
+          if (devolucion.descripcionDano != null &&
+              devolucion.descripcionDano!.isNotEmpty)
+            _Fila(
+              label: 'Descripción del daño',
+              valor: devolucion.descripcionDano!,
+            ),
+          if (devolucion.observaciones != null &&
+              devolucion.observaciones!.isNotEmpty)
+            _Fila(label: 'Observaciones', valor: devolucion.observaciones!),
+          _Fila(label: 'Folio de devolución', valor: _o(devolucion.folio)),
+          _Fila(
+            label: 'Fecha y hora de devolución',
+            valor: _fecha(devolucion.devueltoEn),
+          ),
+          _Fila(
+            label: devolucion.diasRetraso == 1
+                ? 'Día de retraso'
+                : 'Días de retraso',
+            valor: _diasTexto(devolucion.diasRetraso),
+          ),
+          // Estado de cumplimiento derivado (HU10):
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: PildoraEstado(
+              texto: devolucion.diasRetraso > 0
+                  ? 'Retraso de ${_diasTexto(devolucion.diasRetraso)}'
+                  : 'A tiempo',
+              // Devuelto = verde; robo/extravío = rojo; no se pinta una devolución como robo.
+              fondo: Colores.exitoFondo,
+              color: Colores.exitoOscuro,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// **Si ya se cerró (robo/extravío): declaración de robo/extravío.**
+class _RoboExtravioSeccion extends StatelessWidget {
+  const _RoboExtravioSeccion({required this.loan});
+
+  final PrestamoDetalle loan;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = loan.reporteRobo;
+    return TarjetaSeccion(
+      titulo: 'Robo o extravío',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const PildoraEstado(
+            texto: 'Robo o extravío',
+            fondo: Colores.peligroFondo,
+            color: Colores.peligro,
+          ),
+          const SizedBox(height: 8),
+          _Fila(label: 'Folio', valor: _o(r?.folio ?? '')),
+          _Fila(
+            label: 'Fecha y hora',
+            valor: r == null ? '—' : _fecha(r.reportadoEn),
+          ),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colores.filaAlterna,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Declaración de robo/extravío',
+                  style: TextStyle(fontSize: 13, color: Colores.textoSuave),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  r == null || r.declaracion.isEmpty ? '—' : r.declaracion,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Colores.texto,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Botones extends StatelessWidget {
+  const _Botones({
+    required this.estado,
+    required this.cerrado,
+    required this.onClose,
+    required this.onRegisterReturn,
+    required this.onReportLost,
+  });
+
+  final PrestamoDetalleEstado estado;
+  final bool cerrado;
+  final VoidCallback onClose;
+  final VoidCallback? onRegisterReturn;
+  final VoidCallback? onReportLost;
+
+  @override
+  Widget build(BuildContext context) {
+    final secundario = OutlinedButton.styleFrom(
+      backgroundColor: Colors.white,
+      foregroundColor: Colores.texto,
+      side: const BorderSide(color: Colores.bordeCampo),
+      minimumSize: const Size(0, 42),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+    );
+    final primario = FilledButton.styleFrom(
+      backgroundColor: Colores.primario,
+      foregroundColor: Colors.white,
+      minimumSize: const Size(0, 42),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+    );
+
+    // Cerrado (a tiempo / robo): solo Cerrar, centrado.
+    if (estado == PrestamoDetalleEstado.aTiempo ||
+        estado == PrestamoDetalleEstado.roboExtravio) {
+      return Align(
+        alignment: Alignment.center,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 220, minWidth: 160),
+          child: OutlinedButton(
+            style: secundario,
+            onPressed: onClose,
+            child: const Text('Cerrar'),
+          ),
+        ),
+      );
+    }
+
+    final registrar = FilledButton(
+      style: primario,
+      onPressed: onRegisterReturn,
+      child: const Text('Registrar devolución'),
+    );
+
+    if (estado == PrestamoDetalleEstado.vencido) {
+      return Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              style: secundario,
+              onPressed: onClose,
+              child: const Text('Cancelar'),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: registrar),
+          const SizedBox(width: 12),
+          Expanded(
+            child: TextButton(
+              onPressed: onReportLost,
+              style: TextButton.styleFrom(
+                backgroundColor: Colores.peligroFondo,
+                foregroundColor: Colores.peligro,
+                minimumSize: const Size(0, 42),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              child: const Text('Robo o extravío'),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // enPrestamo
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 220, minWidth: 160),
+          child: OutlinedButton(
+            style: secundario,
+            onPressed: onClose,
+            child: const Text('Cerrar'),
+          ),
+        ),
+        const SizedBox(width: 12),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 220, minWidth: 160),
+          child: registrar,
+        ),
+      ],
+    );
+  }
+}
+
+// --- helpers ---
+
+String _o(String s) => s.trim().isEmpty ? '—' : s;
+
+String _solicitante(PrestamoDetalle p) {
+  final nombre = p.solicitante.nombre.trim().isEmpty
+      ? '—'
+      : p.solicitante.nombre;
+  final id = p.solicitante.trabajadorId;
+  return id == null ? nombre : '$nombre ($id)';
+}
+
+String _fecha(String? iso) {
+  if (iso == null || iso.trim().isEmpty) return '—';
+  final texto = formatearHoraFecha(iso);
+  return texto.trim().isEmpty ? '—' : texto;
+}
+
+String _diasTexto(int n) => n == 1 ? '1 día' : '$n días';
+
+/// Abre el modal con un préstamo ya cargado.
+Future<void> showPrestamoDetalleModal(
+  BuildContext context, {
+  required PrestamoDetalle loan,
+  bool isOpen = true,
+  VoidCallback? onClose,
+  VoidCallback? onRegisterReturn,
+  VoidCallback? onReportLost,
+}) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: _barrierColor,
+    barrierDismissible: true,
+    barrierLabel: 'Cerrar detalle del préstamo',
+    builder: (ctx) => PrestamoDetalleModal(
+      isOpen: isOpen,
+      loan: loan,
+      onRegisterReturn: onRegisterReturn == null
+          ? null
+          : () {
+              Navigator.of(ctx).pop();
+              onRegisterReturn();
+            },
+      onReportLost: onReportLost == null
+          ? null
+          : () {
+              Navigator.of(ctx).pop();
+              onReportLost();
+            },
+      onClose: () {
+        Navigator.of(ctx).pop();
+        onClose?.call();
+      },
+    ),
+  );
+}
+
+/// Abre el modal por id: **carga** `GET /prestamos/:id`, muestra **carga**, **error + Reintentar**.
+Future<void> showPrestamoDetalleModalPorId(
+  BuildContext context, {
+  required int id,
+  VoidCallback? onClose,
+  VoidCallback? onRegisterReturn,
+  VoidCallback? onReportLost,
+}) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: _barrierColor,
+    barrierDismissible: true,
+    barrierLabel: 'Cerrar detalle del préstamo',
+    builder: (ctx) => _PrestamoDetalleModalPorId(
+      id: id,
+      onClose: () {
+        Navigator.of(ctx).pop();
+        onClose?.call();
+      },
+      onRegisterReturn: onRegisterReturn,
+      onReportLost: onReportLost,
+    ),
+  );
+}
+
+class _PrestamoDetalleModalPorId extends ConsumerWidget {
+  const _PrestamoDetalleModalPorId({
+    required this.id,
+    required this.onClose,
+    this.onRegisterReturn,
+    this.onReportLost,
+  });
+
+  final int id;
+  final VoidCallback onClose;
+  final VoidCallback? onRegisterReturn;
+  final VoidCallback? onReportLost;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = proveedorPrestamoDetalle(id);
+    final estado = ref.watch(provider);
+
+    return _ModalShell(
+      onClose: onClose,
+      child: switch (estado) {
+        AsyncData(:final value) => PrestamoDetalleModal.wrap(
+          loan: value,
+          onClose: onClose,
+          onRegisterReturn: onRegisterReturn == null
+              ? null
+              : () {
+                  Navigator.of(context).pop();
+                  onRegisterReturn!();
+                },
+          onReportLost: onReportLost == null
+              ? null
+              : () {
+                  Navigator.of(context).pop();
+                  onReportLost!();
+                },
+        ),
+        AsyncError(:final error) => _ModalError(
+          error: error,
+          onClose: onClose,
+          onReintentar: () => ref.invalidate(provider),
+        ),
+        _ => const _ModalCargando(),
+      },
+    );
+  }
+}
+
+class _ModalCargando extends StatelessWidget {
+  const _ModalCargando();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 48),
+      child: Center(child: CircularProgressIndicator()),
+    );
+  }
+}
+
+class _ModalError extends StatelessWidget {
+  const _ModalError({
+    required this.error,
+    required this.onClose,
+    required this.onReintentar,
+  });
+
+  final Object error;
+  final VoidCallback onClose;
+  final VoidCallback onReintentar;
+
+  @override
+  Widget build(BuildContext context) {
+    final mensaje = error is ErrorNegocio
+        ? (error as ErrorNegocio).mensaje
+        : 'No se pudo cargar el detalle del préstamo.';
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Detalle del préstamo',
+          style: TextStyle(
+            fontSize: 21,
+            fontWeight: FontWeight.w700,
+            color: Colores.texto,
+          ),
+        ),
+        const SizedBox(height: 16),
+        AvisoCaja(tipo: TipoAviso.error, mensaje: mensaje),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: onClose,
+                child: const Text('Cerrar'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: onReintentar,
+                child: const Text('Reintentar'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
