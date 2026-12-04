@@ -210,7 +210,7 @@ void main() {
     });
 
     testWidgets(
-      '"Equipo no devuelto": próximos a vencer en amarillo y vencidos en rojo',
+      '"Equipo no devuelto": a tiempo en azul y vencidos en amarillo',
       (tester) async {
         await _abrir(tester, PrestamosRepoFalso());
 
@@ -224,8 +224,8 @@ void main() {
         expect(find.text('Retraso de 2 días'), findsNWidgets(6));
         // Fecha prevista de devolución (2026-10-20T15:57Z en Hermosillo).
         expect(find.text('08:57 a.m. 20/10/2026'), findsNWidgets(8));
-        expect(_fondoTarjeta(tester, 'ACT-008 · Taladro'), Colores.avisoFondo);
-        expect(_fondoTarjeta(tester, 'ACT-006 · Sierra'), Colores.peligroFondo);
+        expect(_fondoTarjeta(tester, 'ACT-008 · Taladro'), Colores.infoFondo);
+        expect(_fondoTarjeta(tester, 'ACT-006 · Sierra'), Colores.avisoFondo);
         // Primero los próximos a vencer.
         expect(
           tester.getTopLeft(find.text('ACT-007 · Taladro')).dy,
@@ -399,9 +399,9 @@ void main() {
                     as BoxDecoration?)
                 ?.color;
         expect(fondo('A tiempo'), Colores.exitoFondo);
-        expect(fondo('Tardío'), Colores.tardeFondo);
-        expect(fondo('Vencido'), Colores.peligroFondo);
-        expect(fondo('Vence hoy'), Colores.avisoFondo);
+        expect(fondo('Tardío'), Colores.exitoFondo); // devuelto con retraso sigue siendo verde
+        expect(fondo('Vencido'), Colores.avisoFondo); // vencido sin devolver = amarillo
+        expect(fondo('Vence hoy'), Colores.infoFondo); // aún a tiempo = azul
         expect(fondo('Quedan 3 días'), Colores.infoFondo);
       },
     );

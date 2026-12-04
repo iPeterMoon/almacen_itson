@@ -3,16 +3,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errores/error_negocio.dart';
 import '../../../core/tema/tema.dart';
+import '../../prestamos/presentacion/widgets/prestamo_detalle_modal.dart';
 import '../datos/notificacion.dart';
 import 'notificaciones_controlador.dart';
 
 /// Abre el detalle de un préstamo desde un aviso.
-typedef AbrirDetallePrestamo = void Function(BuildContext context, int prestamoId);
+typedef AbrirDetallePrestamo = void Function(
+  BuildContext context,
+  int prestamoId,
+);
 
-/// Pendiente AI-117: cuando exista la pantalla de detalle del préstamo, este
-/// proveedor debe devolver la función que navega a ella. Mientras sea null, tocar
-/// un aviso solo lo marca como leído.
-final proveedorAbrirDetallePrestamo = Provider<AbrirDetallePrestamo?>((ref) => null);
+/// Abre el detalle de un préstamo desde un aviso (HU10).
+/// Por defecto abre el modal reutilizable `PrestamoDetalleModal` por id
+/// (`GET /prestamos/:id`). Sigue siendo sobreescribible (tests, routing propio);
+/// con `null`, tocar un aviso solo lo marca como leído.
+final proveedorAbrirDetallePrestamo = Provider<AbrirDetallePrestamo?>(
+  (ref) =>
+      (context, prestamoId) =>
+          showPrestamoDetalleModalPorId(context, id: prestamoId),
+);
 
 /// HU10 E4: campana del encabezado con el número de avisos sin leer. Al tocarla
 /// se abre la lista de avisos.
@@ -24,14 +33,18 @@ class CampanaAvisos extends ConsumerWidget {
     final noLeidas = ref.watch(notificacionesProvider).value?.noLeidas ?? 0;
 
     return IconButton(
-      tooltip: noLeidas == 0 ? 'Notificaciones' : 'Notificaciones: $noLeidas sin leer',
+      tooltip: noLeidas == 0
+          ? 'Notificaciones'
+          : 'Notificaciones: $noLeidas sin leer',
       onPressed: () => mostrarAvisos(context),
       icon: Badge(
         isLabelVisible: noLeidas > 0,
         label: Text(noLeidas > 99 ? '99+' : '$noLeidas'),
         backgroundColor: Colores.peligro,
         child: Icon(
-          noLeidas > 0 ? Icons.notifications_active_outlined : Icons.notifications_none_outlined,
+          noLeidas > 0
+              ? Icons.notifications_active_outlined
+              : Icons.notifications_none_outlined,
           color: Colores.textoEtiqueta,
         ),
       ),
@@ -46,8 +59,14 @@ class CampanaAvisos extends ConsumerWidget {
 
 /// Abre la lista de avisos y la actualiza con lo más reciente del servidor.
 Future<void> mostrarAvisos(BuildContext context) {
-  ProviderScope.containerOf(context, listen: false).read(notificacionesProvider.notifier).recargar();
-  return showDialog<void>(context: context, builder: (_) => const PanelAvisos());
+  ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(notificacionesProvider.notifier).recargar();
+  return showDialog<void>(
+    context: context,
+    builder: (_) => const PanelAvisos(),
+  );
 }
 
 /// Lista de avisos no leídos con "Marcar todas como leídas".
@@ -82,13 +101,13 @@ class _PanelAvisosState extends ConsumerState<PanelAvisos> {
 
   // Tocar un aviso lo marca como leído y, si ya existe la pantalla, abre el préstamo.
   Future<void> _abrir(Notificacion aviso) => _ejecutar(() async {
-        await ref.read(notificacionesProvider.notifier).marcarLeida(aviso);
-        final abrir = ref.read(proveedorAbrirDetallePrestamo);
-        if (!mounted || abrir == null || !aviso.esDePrestamo) return;
-        final navegador = Navigator.of(context);
-        navegador.pop();
-        abrir(navegador.context, aviso.referenciaId);
-      });
+    await ref.read(notificacionesProvider.notifier).marcarLeida(aviso);
+    final abrir = ref.read(proveedorAbrirDetallePrestamo);
+    if (!mounted || abrir == null || !aviso.esDePrestamo) return;
+    final navegador = Navigator.of(context);
+    navegador.pop();
+    abrir(navegador.context, aviso.referenciaId);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -122,13 +141,17 @@ class _PanelAvisosState extends ConsumerState<PanelAvisos> {
         child: ListView.separated(
           shrinkWrap: true,
           itemCount: avisos.length,
-          separatorBuilder: (_, _) => const Divider(height: 1, color: Colores.borde),
+          separatorBuilder: (_, _) =>
+              const Divider(height: 1, color: Colores.borde),
           itemBuilder: (_, i) => _FilaAviso(
             aviso: avisos[i],
             habilitado: !_enviando,
             onAbrir: () => _abrir(avisos[i]),
-            onMarcarLeida: () =>
-                _ejecutar(() => ref.read(notificacionesProvider.notifier).marcarLeida(avisos[i])),
+            onMarcarLeida: () => _ejecutar(
+              () => ref
+                  .read(notificacionesProvider.notifier)
+                  .marcarLeida(avisos[i]),
+            ),
           ),
         ),
       );
@@ -148,13 +171,23 @@ class _PanelAvisosState extends ConsumerState<PanelAvisos> {
               child: Row(
                 children: [
                   const Expanded(
-                    child: Text('Avisos', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+                    child: Text(
+                      'Avisos',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 18,
+                      ),
+                    ),
                   ),
                   if (avisos.isNotEmpty)
                     TextButton(
                       onPressed: _enviando
                           ? null
-                          : () => _ejecutar(ref.read(notificacionesProvider.notifier).marcarTodas),
+                          : () => _ejecutar(
+                              ref
+                                  .read(notificacionesProvider.notifier)
+                                  .marcarTodas,
+                            ),
                       child: const Text('Marcar todas como leídas'),
                     ),
                   IconButton(
@@ -169,8 +202,14 @@ class _PanelAvisosState extends ConsumerState<PanelAvisos> {
             if (_error != null)
               Container(
                 color: Colores.peligroFondo,
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                child: Text(_error!, style: const TextStyle(color: Colores.peligro)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 10,
+                ),
+                child: Text(
+                  _error!,
+                  style: const TextStyle(color: Colores.peligro),
+                ),
               ),
             contenido,
           ],
@@ -208,15 +247,23 @@ class _FilaAviso extends StatelessWidget {
           color: vencido ? Colores.peligro : Colores.primario,
         ),
       ),
-      title: Text(aviso.titulo, style: const TextStyle(fontWeight: FontWeight.w600)),
+      title: Text(
+        aviso.titulo,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 2),
-          Text(aviso.mensaje, style: const TextStyle(color: Colores.textoEtiqueta)),
+          Text(
+            aviso.mensaje,
+            style: const TextStyle(color: Colores.textoEtiqueta),
+          ),
           const SizedBox(height: 2),
-          Text(fechaAvisoLegible(aviso.fechaAviso),
-              style: const TextStyle(fontSize: 12, color: Colores.textoSuave)),
+          Text(
+            fechaAvisoLegible(aviso.fechaAviso),
+            style: const TextStyle(fontSize: 12, color: Colores.textoSuave),
+          ),
         ],
       ),
       trailing: IconButton(
@@ -244,7 +291,11 @@ class _Mensaje extends StatelessWidget {
         children: [
           Icon(icono, size: 40, color: Colores.deshabilitado),
           const SizedBox(height: 8),
-          Text(texto, textAlign: TextAlign.center, style: const TextStyle(color: Colores.textoSuave)),
+          Text(
+            texto,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colores.textoSuave),
+          ),
           ?accion,
         ],
       ),
