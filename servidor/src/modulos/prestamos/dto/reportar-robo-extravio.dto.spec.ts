@@ -33,11 +33,20 @@ describe('ReportarRoboExtravioDto', () => {
     expect(await propiedades({ declaracion: '   \n\t ' })).toEqual(['declaracion']);
   });
 
-  it('responde con el mensaje en español cuando falta', async () => {
-    const { errores } = await validar({ declaracion: '   ' });
-    expect(Object.values(errores[0].constraints ?? {})).toContain(
-      'Captura la declaración del trabajador.',
-    );
+  it('responde un solo mensaje cuando falta, está vacía o no es texto', async () => {
+    for (const cuerpo of [{}, { declaracion: '   ' }, { declaracion: null }, { declaracion: 5 }]) {
+      const { errores } = await validar(cuerpo);
+      expect(Object.values(errores[0].constraints ?? {})).toEqual([
+        'Captura la declaración del trabajador.',
+      ]);
+    }
+  });
+
+  it('responde un solo mensaje cuando pasa del límite', async () => {
+    const { errores } = await validar({ declaracion: 'a'.repeat(1001) });
+    expect(Object.values(errores[0].constraints ?? {})).toEqual([
+      'La declaración no puede pasar de 1000 caracteres.',
+    ]);
   });
 
   it('rechaza una declaración que no es texto', async () => {

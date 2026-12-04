@@ -1,7 +1,27 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { ValidateBy, type ValidationArguments } from 'class-validator';
 import { LARGO_DECLARACION } from '../../../comun/dto/limites';
+
+const FALTA_DECLARACION = 'Captura la declaración del trabajador.';
+const DECLARACION_LARGA = `La declaración no puede pasar de ${LARGO_DECLARACION} caracteres.`;
+
+// Una sola regla con un solo mensaje. Con IsString, IsNotEmpty y MaxLength por
+// separado, una declaración ausente respondía tres mensajes, uno de ellos "no puede
+// pasar de 1000 caracteres", que confunde.
+function DeclaracionValida() {
+  return ValidateBy({
+    name: 'declaracionValida',
+    validator: {
+      validate: (valor: unknown) =>
+        typeof valor === 'string' && valor !== '' && valor.length <= LARGO_DECLARACION,
+      defaultMessage: ({ value }: ValidationArguments) =>
+        typeof value === 'string' && value.length > LARGO_DECLARACION
+          ? DECLARACION_LARGA
+          : FALTA_DECLARACION,
+    },
+  });
+}
 
 // Reporte de robo o extravío de un activo prestado (HU9 E4, AI-99).
 export class ReportarRoboExtravioDto {
@@ -15,10 +35,6 @@ export class ReportarRoboExtravioDto {
   // Se recorta antes de validar: solo espacios cuenta como vacía y el límite se mide
   // sobre el texto que se guarda (la RPC también lo recorta).
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
-  @IsString({ message: 'Captura la declaración del trabajador.' })
-  @IsNotEmpty({ message: 'Captura la declaración del trabajador.' })
-  @MaxLength(LARGO_DECLARACION, {
-    message: `La declaración no puede pasar de ${LARGO_DECLARACION} caracteres.`,
-  })
+  @DeclaracionValida()
   declaracion: string;
 }
