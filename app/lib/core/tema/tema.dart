@@ -19,6 +19,8 @@ class Colores {
   static const avisoTexto = Color(0xFF92400E);
   static const peligro = Color(0xFFB91C1C);
   static const peligroFondo = Color(0xFFFEE2E2);
+  static const tardeFondo = Color(0xFFFFEDD5); // devuelto con retraso (naranja)
+  static const tardeTexto = Color(0xFF9A3412);
   static const infoFondo = Color(0xFFEFF6FF);
   static const deshabilitado = Color(0xFF9CA3AF);
   static const encabezadoTabla = Color(0xFFF1F5F9);
