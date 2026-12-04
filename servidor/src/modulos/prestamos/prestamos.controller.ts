@@ -18,7 +18,7 @@ import {
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { UsuarioActual } from '../../comun/decoradores/usuario-actual.decorator';
-import { TIPO_CONTENIDO_XLSX } from '../../comun/excel/libro-excel';
+import { fechaHoraHermosillo, TIPO_CONTENIDO_XLSX } from '../../comun/excel/libro-excel';
 import type { UsuarioAutenticado } from '../../comun/tipos/usuario-autenticado';
 import { ExportarPrestamosDto } from './dto/exportar-prestamos.dto';
 import { HistorialPrestamosDto } from './dto/historial-prestamos.dto';
@@ -189,7 +189,8 @@ export class PrestamosController {
     @Res() respuesta: Response,
   ): Promise<void> {
     const { archivo, total } = await this.prestamos.exportar(usuario.token, dto);
-    const fecha = new Date().toISOString().slice(0, 10);
+    // Fecha de Hermosillo: con la de UTC, después de las 5 p. m. saldría la de mañana.
+    const fecha = fechaHoraHermosillo(new Date().toISOString()).slice(0, 10);
     respuesta.setHeader('Content-Type', TIPO_CONTENIDO_XLSX);
     respuesta.setHeader('Content-Disposition', `attachment; filename="prestamos-${fecha}.xlsx"`);
     respuesta.setHeader('X-Total-Resultados', String(total));
