@@ -1,17 +1,29 @@
-import { BadRequestException, Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Query,
+  Res,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { UsuarioActual } from '../../comun/decoradores/usuario-actual.decorator';
+import { fechaHoraHermosillo, TIPO_CONTENIDO_XLSX } from '../../comun/excel/libro-excel';
 import type { UsuarioAutenticado } from '../../comun/tipos/usuario-autenticado';
+import { ExportarPrestamosDto } from './dto/exportar-prestamos.dto';
 import { HistorialPrestamosDto } from './dto/historial-prestamos.dto';
 import { PanelPrestamosDto } from './dto/panel-prestamos.dto';
-import { PrestamosService } from './prestamos.service';
+import { LIMITE_EXPORTACION_PRESTAMOS, PrestamosService } from './prestamos.service';
 
 @ApiTags('Préstamos')
 @ApiBearerAuth()
@@ -131,6 +143,58 @@ export class PrestamosController {
   })
   historial(@UsuarioActual() usuario: UsuarioAutenticado, @Query() dto: HistorialPrestamosDto) {
     return this.prestamos.historial(usuario.token, dto);
+  }
+
+  // AI-112. También va antes de @Get(':id'), por la misma razón que el historial.
+  @Get('exportar')
+  @ApiOperation({
+    summary: 'Exporta los préstamos del panel o del historial a Excel .xlsx (HU10)',
+    description:
+      'vista indica la pantalla: panel exporta solo préstamos activos y historial también ' +
+      'los devueltos y de robo/extravío. Mismos filtros que esas pantallas (estado, ' +
+      'trabajadorId y q), combinables, sin paginar y con un tope de ' +
+      `${LIMITE_EXPORTACION_PRESTAMOS} préstamos, del más reciente al más antiguo. Columnas: ` +
+      'código, equipo, modelo, serie, solicitante, fecha de préstamo, fecha prevista, fecha ' +
+      'de devolución (AAAA-MM-DD HH:MM, Hermosillo), estado y días de retraso. Solo ' +
+      'préstamos de los campus del usuario. Sin coincidencias devuelve el archivo solo con ' +
+      'la cabecera.',
+  })
+  @ApiProduces(TIPO_CONTENIDO_XLSX)
+  @ApiOkResponse({
+    description: 'Archivo .xlsx con los préstamos filtrados.',
+    content: {
+      [TIPO_CONTENIDO_XLSX]: { schema: { type: 'string', format: 'binary' } },
+    },
+    headers: {
+      'X-Total-Resultados': {
+        description:
+          'Total de préstamos que coinciden con el filtro; puede superar el tope de filas del archivo.',
+        schema: { type: 'integer' },
+      },
+    },
+  })
+  @ApiBadRequestResponse({
+    description: 'Falta vista o un filtro no es válido.',
+    schema: {
+      example: {
+        codigo: 'PETICION_INVALIDA',
+        mensaje: 'La petición tiene datos inválidos.',
+        detalles: ['vista must be one of the following values: panel, historial'],
+      },
+    },
+  })
+  async exportar(
+    @UsuarioActual() usuario: UsuarioAutenticado,
+    @Query() dto: ExportarPrestamosDto,
+    @Res() respuesta: Response,
+  ): Promise<void> {
+    const { archivo, total } = await this.prestamos.exportar(usuario.token, dto);
+    // Fecha de Hermosillo: con la de UTC, después de las 5 p. m. saldría la de mañana.
+    const fecha = fechaHoraHermosillo(new Date().toISOString()).slice(0, 10);
+    respuesta.setHeader('Content-Type', TIPO_CONTENIDO_XLSX);
+    respuesta.setHeader('Content-Disposition', `attachment; filename="prestamos-${fecha}.xlsx"`);
+    respuesta.setHeader('X-Total-Resultados', String(total));
+    respuesta.send(archivo);
   }
 
   @Get(':id')

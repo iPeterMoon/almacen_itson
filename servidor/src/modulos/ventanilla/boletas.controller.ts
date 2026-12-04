@@ -34,7 +34,8 @@ import { UsuarioActual } from '../../comun/decoradores/usuario-actual.decorator'
 import { ErrorNegocio } from '../../comun/errores/error-negocio';
 import { Rol } from '../../comun/tipos/usuario-autenticado';
 import type { UsuarioAutenticado } from '../../comun/tipos/usuario-autenticado';
-import { BoletasService, LIMITE_EXPORTACION_BOLETAS, TIPO_CONTENIDO_XLSX } from './boletas.service';
+import { TIPO_CONTENIDO_XLSX } from '../../comun/excel/libro-excel';
+import { BoletasService, LIMITE_EXPORTACION_BOLETAS } from './boletas.service';
 import { ConfirmacionService } from './confirmacion.service';
 import { CrearBoletaDto } from './dto/crear-boleta.dto';
 import { ExportarHistorialBoletasDto } from './dto/exportar-historial-boletas.dto';

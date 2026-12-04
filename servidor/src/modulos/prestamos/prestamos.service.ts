@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { LIMITE_LISTA_POR_DEFECTO } from '../../comun/dto/paginacion.dto';
 import { ErrorNegocio, parsearErrorBase } from '../../comun/errores/error-negocio';
+import { fechaHoraHermosillo, generarXlsx } from '../../comun/excel/libro-excel';
 import { SupabaseService } from '../../supabase/supabase.service';
+import { ExportarPrestamosDto } from './dto/exportar-prestamos.dto';
 import { HistorialPrestamosDto } from './dto/historial-prestamos.dto';
 import { PanelPrestamosDto, SEGUIMIENTOS_PANEL, SeguimientoPanel } from './dto/panel-prestamos.dto';
 
@@ -130,6 +132,29 @@ interface FilaDetallePrestamo {
   condicion: string | null;
 }
 
+// AI-112: exportación a Excel. Mismo tope que el Excel de boletas y que el máximo
+// de filas que devuelve buscar_prestamos.
+export const LIMITE_EXPORTACION_PRESTAMOS = 1000;
+export const CABECERAS_EXPORTACION_PRESTAMOS = [
+  'código',
+  'equipo',
+  'modelo',
+  'serie',
+  'solicitante',
+  'fecha de préstamo',
+  'fecha prevista',
+  'fecha de devolución',
+  'estado',
+  'días de retraso',
+] as const;
+const ETIQUETAS_SEGUIMIENTO: Record<string, string> = {
+  VIGENTE: 'Vigente',
+  PROXIMO_A_VENCER: 'Próximo a vencer',
+  VENCIDO: 'Vencido',
+  DEVUELTO: 'Devuelto',
+  ROBO_EXTRAVIO: 'Robo o extravío',
+};
+
 // Préstamos de herramientas y equipos (HU10). La búsqueda, el orden (más reciente
 // primero) y el límite al campus del usuario los resuelve buscar_prestamos (AI-107),
 // que filtra por mis_campus(); aquí se usa siempre el token del usuario.
@@ -196,6 +221,49 @@ export class PrestamosService {
       pagina,
       porPagina,
     };
+  }
+
+  // AI-112: los préstamos de la pantalla y filtros indicados en un .xlsx, sin
+  // paginar y hasta el tope. El panel solo exporta activos; el historial, todos
+  // los estados (buscar_prestamos los incluye cuando no se envían seguimientos).
+  async exportar(
+    token: string,
+    dto: ExportarPrestamosDto,
+  ): Promise<{ archivo: Buffer; total: number }> {
+    const seguimientos: SeguimientoPanel[] | undefined = dto.estado
+      ? [dto.estado]
+      : dto.vista === 'panel'
+        ? [...SEGUIMIENTOS_PANEL]
+        : undefined;
+    const filas = await this.buscar(
+      this.supabase.clienteDeUsuario(token),
+      seguimientos,
+      dto.trabajadorId,
+      LIMITE_EXPORTACION_PRESTAMOS,
+      0,
+      dto.q,
+    );
+
+    const archivo = await generarXlsx({
+      nombre: 'Préstamos',
+      cabeceras: CABECERAS_EXPORTACION_PRESTAMOS,
+      anchos: [14, 28, 16, 18, 28, 18, 18, 20, 18, 16],
+      filas: filas.map((fila) => [
+        fila.codigo,
+        fila.herramienta,
+        fila.modelo,
+        fila.numero_serie,
+        fila.custodio,
+        fechaHoraHermosillo(fila.prestado_en),
+        fechaHoraHermosillo(fila.fecha_prevista),
+        fechaHoraHermosillo(fila.devuelto_en),
+        ETIQUETAS_SEGUIMIENTO[fila.seguimiento] ?? fila.seguimiento,
+        fila.dias_retraso ?? '',
+      ]),
+    });
+
+    // Viene de count(*) over () en la RPC: puede ser mayor que las filas del archivo.
+    return { archivo, total: totalDe(filas) };
   }
 
   // Detalle de un préstamo (HU10): la vista aplica la RLS por campus, así que un

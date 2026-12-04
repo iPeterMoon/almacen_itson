@@ -1,8 +1,8 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import ExcelJS from 'exceljs';
 import { randomUUID } from 'node:crypto';
 import { LIMITE_LISTA_POR_DEFECTO, rangoDePagina } from '../../comun/dto/paginacion.dto';
 import { ErrorNegocio, parsearErrorBase } from '../../comun/errores/error-negocio';
+import { type CeldaExcel, fechaHoraHermosillo, generarXlsx } from '../../comun/excel/libro-excel';
 import { UsuarioAutenticado } from '../../comun/tipos/usuario-autenticado';
 import { SupabaseService } from '../../supabase/supabase.service';
 import { CrearBoletaDto } from './dto/crear-boleta.dto';
@@ -172,8 +172,6 @@ const CAMPOS_PRESTAMO_BOLETA =
 // un tope para no construir un archivo desmedido. Exporta una fila por material
 // (o una fila con material vacío si la boleta no tiene materiales).
 export const LIMITE_EXPORTACION_BOLETAS = 1000;
-export const TIPO_CONTENIDO_XLSX =
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export const CABECERAS_EXPORTACION_HISTORIAL = [
   'folio',
   'fecha',
@@ -450,17 +448,13 @@ export class BoletasService {
       filas.map((fila) => Number(fila.boleta_id)),
     );
 
-    const libro = new ExcelJS.Workbook();
-    libro.creator = 'Almacenes ITSON';
-    const hoja = libro.addWorksheet('Entregas');
-    hoja.addRow([...CABECERAS_EXPORTACION_HISTORIAL]);
-
+    const renglones: CeldaExcel[][] = [];
     for (const fila of filas) {
       const materiales = materialesPorBoleta.get(Number(fila.boleta_id)) ?? [];
-      const fecha = this.fechaHoraExportacion(fila.entregado_en);
+      const fecha = fechaHoraHermosillo(fila.entregado_en);
       const supervisor = fila.autorizo_nombre ?? '';
       if (materiales.length === 0) {
-        hoja.addRow([
+        renglones.push([
           fila.folio,
           fecha,
           fila.solicitante_nombre,
@@ -473,7 +467,7 @@ export class BoletasService {
         continue;
       }
       for (const material of materiales) {
-        hoja.addRow([
+        renglones.push([
           fila.folio,
           fecha,
           fila.solicitante_nombre,
@@ -486,29 +480,13 @@ export class BoletasService {
       }
     }
 
-    const cabecera = hoja.getRow(1);
-    cabecera.font = { bold: true };
-    cabecera.eachCell((celda) => {
-      celda.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FFE8EEF7' },
-      };
-    });
-    hoja.columns = [
-      { width: 22 },
-      { width: 18 },
-      { width: 28 },
-      { width: 24 },
-      { width: 24 },
-      { width: 22 },
-      { width: 18 },
-      { width: 24 },
-    ];
-    hoja.views = [{ state: 'frozen', ySplit: 1 }];
-
     return {
-      archivo: Buffer.from(await libro.xlsx.writeBuffer()),
+      archivo: await generarXlsx({
+        nombre: 'Entregas',
+        cabeceras: CABECERAS_EXPORTACION_HISTORIAL,
+        anchos: [22, 18, 28, 24, 24, 22, 18, 24],
+        filas: renglones,
+      }),
       // Viene de count(*) over () en la RPC: total de boletas que coinciden.
       total: filas.length > 0 ? Number(filas[0].total_resultados) : 0,
     };
@@ -534,21 +512,6 @@ export class BoletasService {
       );
     }
     return materialesPorBoleta;
-  }
-
-  private fechaHoraExportacion(entregadoEn: string | null): string {
-    if (!entregadoEn) return '';
-    const fecha = new Date(entregadoEn);
-    if (Number.isNaN(fecha.getTime())) return '';
-    return new Intl.DateTimeFormat('sv-SE', {
-      timeZone: 'America/Hermosillo',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(fecha);
   }
 
   private cantidadConUnidad(material: MaterialExportacion): string {
