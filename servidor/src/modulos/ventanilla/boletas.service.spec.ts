@@ -4,6 +4,7 @@
 import { HttpStatus } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import { ErrorNegocio } from '../../comun/errores/error-negocio';
+import { FirmasService } from '../../comun/firmas/firmas.service';
 import { SupabaseService } from '../../supabase/supabase.service';
 import { BoletasService, LIMITE_EXPORTACION_BOLETAS } from './boletas.service';
 import { Rol, UsuarioAutenticado } from '../../comun/tipos/usuario-autenticado';
@@ -20,7 +21,7 @@ function crearServicio(cliente: Partial<ClienteFalso>): BoletasService {
   const supabase = {
     clienteDeUsuario: jest.fn(() => cliente),
   } as unknown as SupabaseService;
-  return new BoletasService(supabase);
+  return new BoletasService(supabase, new FirmasService(supabase));
 }
 
 // Respuestas simuladas con la forma que devuelve PostgreSQL/PostgREST.

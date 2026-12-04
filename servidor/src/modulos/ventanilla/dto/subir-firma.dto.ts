@@ -1,9 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { TIPOS_FIRMA, type TipoFirma } from '../../../comun/firmas/tipos-firma';
 
-export const TIPOS_FIRMA = ['RECIBE', 'ENTREGA'] as const;
-
-export type TipoFirma = (typeof TIPOS_FIRMA)[number];
+export { TIPOS_FIRMA, type TipoFirma };
 
 // La app captura la firma como imagen y la manda en base64. El servicio la sube
 // al bucket privado y devuelve la ruta que después se usa en la boleta.

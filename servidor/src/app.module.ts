@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ComunModule } from './comun/comun.module';
+import { FirmasModule } from './comun/firmas/firmas.module';
 import { validarVariablesEntorno } from './config/variables-entorno';
 import { AlertasModule } from './modulos/alertas/alertas.module';
 import { CatalogoInventarioModule } from './modulos/catalogo-inventario/catalogo-inventario.module';
@@ -15,6 +16,7 @@ import { SupabaseModule } from './supabase/supabase.module';
   imports: [
     ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validarVariablesEntorno }),
     SupabaseModule,
+    FirmasModule,
     ComunModule,
     SaludModule,
     CatalogoInventarioModule,

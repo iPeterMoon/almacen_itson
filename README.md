@@ -58,6 +58,7 @@ El panel, el historial y el detalle de préstamos se exponen en
 | `GET`  | `/api/v1/prestamos`             | Panel de préstamos activos con filtros por estado y custodio, conteos por seguimiento y paginación |
 | `GET`  | `/api/v1/prestamos/historial`   | Historial paginado de activos, devueltos y robo/extravío; busca por código, herramienta o solicitante (`q`), devuelve `cumplimiento` (`A_TIEMPO`, `CON_RETRASO`, etc.) y la respuesta incluye `total`, `pagina` y `porPagina` |
 | `GET`  | `/api/v1/prestamos/:id`         | Detalle con activo, solicitante, fechas, cumplimiento y, si existe, devolución o reporte de robo; responde 404 para préstamos de otro campus |
+| `POST` | `/api/v1/prestamos/:id/devolucion` | Registra la devolución (HU9): recibe `condicion` (`BUEN_ESTADO` o `DANADO`), `descripcionDano` obligatoria si está dañado, `observaciones` y las firmas `firmaEntrega`/`firmaRecibe` en base64 (PNG, JPG o WebP de hasta 500 KB). Sube las firmas, genera el folio `DEV-`, calcula los días de retraso y deja el activo `DISPONIBLE` o `EN_REPARACION` |
 
 Todas requieren `Authorization: Bearer <token>` y la RLS limita los préstamos a los campus del
 usuario. El contrato completo está en Swagger (`/docs`).
