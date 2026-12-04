@@ -1816,6 +1816,13 @@ export type Database = {
         Args: { p_boletas: Json; p_campus_id?: number }
         Returns: Json
       }
+      marcar_notificaciones_leidas: {
+        Args: { p_id?: number }
+        Returns: {
+          actualizadas: number
+          no_leidas: number
+        }[]
+      }
       obtener_notificaciones: {
         Args: never
         Returns: {
@@ -2102,4 +2109,3 @@ export const Constants = {
     Enums: {},
   },
 } as const
-

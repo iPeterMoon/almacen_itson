@@ -1142,6 +1142,75 @@ caso("Seg", "Un usuario desactivado no encuentra préstamos", None,
      "select 'filas='||count(*) from buscar_prestamos('hidro'); rollback", contiene="filas=0")
 caso("Seg", "Sin sesión no se buscan préstamos", "anon", "select * from buscar_prestamos()", espera="permission denied")
 
+# ---------- HU10 E4: avisos de vencidos y marcar como leídos (migración 27) ----------
+# Aquí ACT-702 (Centro) está vencido y ACT-104 ya no está prestado: la supervisora aún
+# tiene sin leer el aviso de ACT-104 que recibió al inicio, cuando sí estaba vencido.
+PR702 = admin("select p.id from prestamos p join activos a on a.id = p.activo_id "
+              "where a.codigo = 'ACT-702' and p.estado = 'ACTIVO'")
+HOY_HMO = "(now() at time zone 'America/Hermosillo')::date"
+caso("HU10 E4", "Solo muestra el aviso del préstamo que sigue vencido", SUP,
+     "select count(*)||'|'||string_agg(mensaje, ';') from obtener_notificaciones()",
+     contiene="1|Máquina hidrolavadora ACT-702 con Juan Pérez Soto")
+caso("HU10 E4", "El aviso del préstamo que ya no está vencido se cierra, no se borra", None,
+     f"select count(*)||'|'||bool_and(leida_en is not null) from notificaciones "
+     f"where usuario_id = '{SUP}' and referencia_id = {PR104}", contiene="1|true")
+caso("HU10 E4", "El supervisor jefe recibe el aviso de su campus adicional", JEFE,
+     "select 'ACT-702='||count(*) from obtener_notificaciones() where mensaje like '%ACT-702%'",
+     contiene="ACT-702=1")
+caso("Seg", "Náinari no recibe el aviso de un vencido de Centro", NAI,
+     "select 'ACT-702='||count(*) from obtener_notificaciones() where mensaje like '%ACT-702%'",
+     contiene="ACT-702=0")
+# Un aviso de ayer que no se leyó: hoy se muestra solo el de hoy.
+admin(f"insert into notificaciones (usuario_id, tipo, titulo, mensaje, referencia_tipo, referencia_id, fecha_aviso) "
+      f"values ('{CEN}', 'PRESTAMO_VENCIDO', 'Préstamo vencido', 'Aviso de ayer', 'prestamos', {PR702}, {HOY_HMO} - 1)")
+caso("HU10 E4", "Con el aviso de ayer sin leer, hoy se ve un solo aviso del préstamo", CEN,
+     f"select count(*)||'|'||bool_and(fecha_aviso = {HOY_HMO}) from obtener_notificaciones() "
+     f"where referencia_id = {PR702}", contiene="1|true")
+caso("HU10 E4", "Abrir de nuevo el mismo día no lo repite", CEN,
+     f"select count(*) from obtener_notificaciones(); select 'hoy='||count(*) from notificaciones "
+     f"where referencia_id = {PR702} and fecha_aviso = {HOY_HMO}", contiene="hoy=1")
+# Un ADMIN no recibe avisos; el que tuviera de antes de la migración se cierra.
+ADMIN = "55555555-5555-5555-5555-555555555555"
+admin(f"insert into auth.users values ('{ADMIN}'); "
+      f"insert into usuarios (id, nombre, rol, campus_id) values ('{ADMIN}', 'Ana Ruiz', 'ADMIN', {CEN_ID}); "
+      f"insert into notificaciones (usuario_id, tipo, titulo, mensaje, referencia_tipo, referencia_id, fecha_aviso) "
+      f"values ('{ADMIN}', 'PRESTAMO_VENCIDO', 'Préstamo vencido', 'Aviso anterior', 'prestamos', {PR702}, {HOY_HMO})")
+caso("HU10 E4", "Un ADMIN no recibe avisos de vencidos", ADMIN,
+     "select 'avisos='||count(*) from obtener_notificaciones()", contiene="avisos=0")
+caso("HU10 E4", "No se le crean y el que tenía queda cerrado", None,
+     f"select count(*)||'|'||bool_and(leida_en is not null) from notificaciones where usuario_id = '{ADMIN}'",
+     contiene="1|true")
+
+# marcar_notificaciones_leidas: la supervisora tiene sin leer el de ACT-702 y dos más.
+admin(f"insert into notificaciones (usuario_id, tipo, titulo, mensaje, referencia_tipo, referencia_id, fecha_aviso) "
+      f"values ('{SUP}', 'PRESTAMO_VENCIDO', 'Préstamo vencido', 'Uno', 'prestamos', 900001, {HOY_HMO}), "
+      f"('{SUP}', 'PRESTAMO_VENCIDO', 'Préstamo vencido', 'Dos', 'prestamos', 900002, {HOY_HMO})")
+AVISO_SUP = admin(f"select id from notificaciones where usuario_id = '{SUP}' and referencia_id = 900001")
+AVISO_CEN = admin(f"select id from notificaciones where usuario_id = '{CEN}' and referencia_id = {PR702} "
+                  f"and fecha_aviso = {HOY_HMO}")
+def marcar(arg=""):
+    return f"select actualizadas||'|'||no_leidas from marcar_notificaciones_leidas({arg})"
+caso("HU10 E4", "Marcar uno: 1 marcado y quedan 2", SUP, marcar(AVISO_SUP), contiene="1|2")
+LEIDA_SUP = admin(f"select leida_en from notificaciones where id = {AVISO_SUP}")
+caso("HU10 E4", "Marcar de nuevo el mismo no cuenta", SUP, marcar(AVISO_SUP), contiene="0|2")
+caso("HU10 E4", "Y conserva la fecha en que se leyó", None,
+     f"select 'misma_fecha='||(leida_en = '{LEIDA_SUP}'::timestamptz) from notificaciones where id = {AVISO_SUP}",
+     contiene="misma_fecha=true")
+caso("Seg", "Un aviso de otra persona no se marca y no se revela", SUP, marcar(AVISO_CEN), contiene="0|2")
+caso("Seg", "El aviso de la otra persona sigue sin leer", None,
+     f"select 'sin_leer='||(leida_en is null) from notificaciones where id = {AVISO_CEN}", contiene="sin_leer=true")
+caso("HU10 E4", "Un id que no existe no marca nada", SUP, marcar("999999"), contiene="0|2")
+caso("HU10 E4", "Sin id marca todos los suyos", SUP, marcar(), contiene="2|0")
+caso("Seg", "Marcar todos no toca los avisos de los demás", CEN,
+     "select 'sin_leer='||count(*) from notificaciones where leida_en is null", contiene="sin_leer=1")
+caso("HU10 E4", "Leído hoy, al abrir de nuevo no se vuelve a crear", SUP,
+     "select 'avisos='||count(*) from obtener_notificaciones()", contiene="avisos=0")
+caso("Seg", "Sin sesión no se marcan avisos", "anon", marcar(), espera="permission denied")
+caso("Seg", "Un usuario desactivado no marca avisos", None,
+     f"begin; update usuarios set activo = false where id = '{CEN}'; "
+     f"set local role authenticated; set local request.jwt.claim.sub = '{CEN}'; "
+     f"{marcar()}; rollback", espera="SIN_PERMISO")
+
 cuadre = admin("""select count(*) from existencias e where e.cantidad <>
   (select coalesce(sum(m.cantidad),0) from movimientos_inventario m where m.producto_id=e.producto_id and m.ubicacion_id=e.ubicacion_id)""")
 resultados.append((cuadre == "0", "Kardex", "Saldo = suma del historial en cada ubicación", f"descuadres: {cuadre}"))
