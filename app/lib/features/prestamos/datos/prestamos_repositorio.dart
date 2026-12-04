@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errores/error_negocio.dart';
 import '../../../core/red/cliente_api.dart';
 import 'prestamo.dart';
+import 'prestamo_detalle.dart';
 
 /// Caracteres mínimos que el servidor acepta en `q` del historial (MinLength(2)).
 /// Con menos no se manda: se ve el historial completo.
@@ -46,6 +47,18 @@ class PrestamosRepositorio {
         pagina: pagina,
         porPagina: porPagina,
       );
+    } on DioException catch (e) {
+      throw ErrorNegocio.desdeDio(e);
+    }
+  }
+
+  /// Detalle de un préstamo (GET /prestamos/:id): activo, solicitante, fechas,
+  /// seguimiento, cumplimiento y, si está cerrado, `devolucion` o `reporteRobo`.
+  /// 404 `PRESTAMO_NO_EXISTE`. La app no reimplementa reglas: solo muestra lo que manda el servidor.
+  Future<PrestamoDetalle> obtener(int id) async {
+    try {
+      final respuesta = await _dio.get<Map<String, dynamic>>('/prestamos/$id');
+      return PrestamoDetalle.fromJson(respuesta.data ?? const {});
     } on DioException catch (e) {
       throw ErrorNegocio.desdeDio(e);
     }

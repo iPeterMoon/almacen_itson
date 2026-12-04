@@ -45,6 +45,42 @@ final _panel = {
 };
 
 void main() {
+
+  group('obtener (GET /prestamos/:id)', () {
+    test('pide /prestamos/id y parsea DetallePrestamo', () async {
+      final c = _crear(cuerpo: {
+        'id': 40,
+        'folio': 'PRE-2026-0040',
+        'campusId': 1,
+        'estado': 'ACTIVO',
+        'seguimiento': 'VIGENTE',
+        'cumplimiento': 'VIGENTE',
+        'diasRestantes': 2,
+        'activo': {'id': 4, 'codigo': '912391', 'nombre': 'Rotomartillo', 'modelo': 'DCF887D2', 'numeroSerie': '2023351982'},
+        'solicitante': {'trabajadorId': 15, 'nombre': 'Mario Acosta'},
+        'prestadoEn': '2026-10-17T15:57:00.000Z',
+        'fechaPrevista': '2026-10-20T15:57:00.000Z',
+        'diasPrestamo': 3,
+        'devolucion': null,
+        'reporteRobo': null,
+      });
+
+      final p = await c.repo.obtener(40);
+
+      expect(c.servidor.ultimaPeticion!.path, contains('/prestamos/40'));
+      expect(p.activo.codigo, '912391');
+      expect(p.activo.modelo, 'DCF887D2');
+      expect(p.activo.numeroSerie, '2023351982');
+      expect(p.solicitante.nombre, 'Mario Acosta');
+      expect(p.diasRestantes, 2);
+    });
+
+    test('404 PRESTAMO_NO_EXISTE -> ErrorNegocio', () async {
+      final c = _crear(estado: 404, cuerpo: {'codigo': 'PRESTAMO_NO_EXISTE', 'mensaje': 'El préstamo 40 no existe.'});
+      await expectLater(c.repo.obtener(40), throwsA(isA<ErrorNegocio>()));
+    });
+  });
+
   group('panel (GET /prestamos)', () {
     test(
       'manda la búsqueda q sin espacios; con menos de 2 caracteres no la manda',
