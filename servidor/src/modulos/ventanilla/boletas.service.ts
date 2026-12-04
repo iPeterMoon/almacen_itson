@@ -1,15 +1,15 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
 import { LIMITE_LISTA_POR_DEFECTO, rangoDePagina } from '../../comun/dto/paginacion.dto';
 import { ErrorNegocio, parsearErrorBase } from '../../comun/errores/error-negocio';
 import { type CeldaExcel, fechaHoraHermosillo, generarXlsx } from '../../comun/excel/libro-excel';
+import { FirmasService } from '../../comun/firmas/firmas.service';
 import { UsuarioAutenticado } from '../../comun/tipos/usuario-autenticado';
 import { SupabaseService } from '../../supabase/supabase.service';
 import { CrearBoletaDto } from './dto/crear-boleta.dto';
 import { ExportarHistorialBoletasDto } from './dto/exportar-historial-boletas.dto';
 import { HistorialBoletasDto } from './dto/historial-boletas.dto';
 import { ListarBoletasDto } from './dto/listar-boletas.dto';
-import { SubirFirmaDto, TipoFirma } from './dto/subir-firma.dto';
+import { SubirFirmaDto } from './dto/subir-firma.dto';
 import { ValidarMaterialDto } from './dto/validar-material.dto';
 
 // Forma mínima de los errores de Supabase que consume este servicio.
@@ -206,19 +206,14 @@ interface FilaDetalleExportacion {
   materiales: MaterialExportacion[] | null;
 }
 
-// Reglas del bucket privado "firmas": tamaño máximo y firmas de archivo permitidas.
-// La extensión se decide por el contenido real, no por el nombre que manda el cliente.
-const TAMANO_MAXIMO_FIRMA = 512 * 1024;
-const EXTENSIONES = {
-  png: { tipoMime: 'image/png', firma: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
-  jpg: { tipoMime: 'image/jpeg', firma: [0xff, 0xd8, 0xff] },
-} as const;
-
 // Orquesta las operaciones de ventanilla. El cliente de Supabase siempre se crea
 // con el token del usuario para que las políticas RLS se apliquen igual que en la app.
 @Injectable()
 export class BoletasService {
-  constructor(private readonly supabase: SupabaseService) {}
+  constructor(
+    private readonly supabase: SupabaseService,
+    private readonly firmas: FirmasService,
+  ) {}
 
   // Devuelve la validación en camelCase para que la app no dependa de los nombres de PostgreSQL.
   async validarMaterial(token: string, dto: ValidarMaterialDto) {
@@ -610,23 +605,8 @@ export class BoletasService {
 
   // Sube la firma al bucket privado. La ruta incluye el campus porque la política de
   // Storage exige que la primera carpeta esté entre los campus del usuario.
-  async subirFirma(token: string, usuario: UsuarioAutenticado, dto: SubirFirmaDto) {
-    const { datos, extension, tipoMime } = this.decodificarFirma(dto.imagenBase64);
-    const campusId = dto.campusId ?? usuario.campusId;
-    if (!Number.isInteger(campusId) || campusId <= 0) {
-      throw new ErrorNegocio('CAMPUS_INVALIDO', 'No se pudo determinar el campus de la firma.');
-    }
-
-    const nombre = `${randomUUID()}-${this.nombreDeFirma(dto.tipo)}.${extension}`;
-    const ruta = `${campusId}/${nombre}`;
-
-    const { error } = await this.supabase
-      .clienteDeUsuario(token)
-      .storage.from('firmas')
-      .upload(ruta, datos, { contentType: tipoMime, upsert: false });
-
-    if (error) throw new ErrorNegocio('FIRMA_NO_SUBIDA', error.message);
-    return { ruta };
+  subirFirma(token: string, usuario: UsuarioAutenticado, dto: SubirFirmaDto) {
+    return this.firmas.subir(token, dto.imagenBase64, dto.campusId ?? usuario.campusId, dto.tipo);
   }
 
   private validarCantidadEntera(cantidad: number): void {
@@ -688,53 +668,5 @@ export class BoletasService {
         solicitanteConVencido: herramienta.solicitante_con_vencido,
       })),
     };
-  }
-
-  // Acepta base64 puro o data URL. Se valida el contenido real (magic bytes) para no
-  // confiar en el MIME que declare el cliente.
-  private decodificarFirma(imagenBase64: string): {
-    datos: Buffer;
-    extension: string;
-    tipoMime: string;
-  } {
-    const valor = imagenBase64.trim();
-    const conPrefijo = /^data:image\/[a-zA-Z0-9.+-]+;base64,(.*)$/s.exec(valor);
-    const base64 = (conPrefijo ? conPrefijo[1] : valor).replace(/\s/g, '');
-
-    if (!base64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) {
-      throw new ErrorNegocio('FIRMA_INVALIDA', 'La firma no es una imagen en base64 válida.');
-    }
-
-    const datos = Buffer.from(base64, 'base64');
-    if (datos.length === 0) {
-      throw new ErrorNegocio('FIRMA_INVALIDA', 'La firma está vacía.');
-    }
-    if (datos.length > TAMANO_MAXIMO_FIRMA) {
-      throw new ErrorNegocio('FIRMA_INVALIDA', 'La firma supera el máximo de 500 KB.');
-    }
-
-    if (this.tieneFirma(datos, EXTENSIONES.png.firma)) {
-      return { datos, extension: 'png', tipoMime: EXTENSIONES.png.tipoMime };
-    }
-    if (this.tieneFirma(datos, EXTENSIONES.jpg.firma)) {
-      return { datos, extension: 'jpg', tipoMime: EXTENSIONES.jpg.tipoMime };
-    }
-    const esWebp =
-      datos.subarray(0, 4).toString('ascii') === 'RIFF' &&
-      datos.subarray(8, 12).toString('ascii') === 'WEBP';
-    if (esWebp) {
-      return { datos, extension: 'webp', tipoMime: 'image/webp' };
-    }
-
-    throw new ErrorNegocio('FIRMA_INVALIDA', 'La firma debe ser una imagen PNG, JPG o WebP.');
-  }
-
-  // Compara el inicio del archivo con las firmas PNG/JPEG.
-  private tieneFirma(datos: Buffer, firma: readonly number[]): boolean {
-    return firma.every((byte, indice) => datos[indice] === byte);
-  }
-
-  private nombreDeFirma(tipo: TipoFirma): string {
-    return tipo === 'RECIBE' ? 'firma-recibe' : 'firma-entrega';
   }
 }
