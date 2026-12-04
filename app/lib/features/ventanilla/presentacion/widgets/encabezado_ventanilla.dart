@@ -8,8 +8,16 @@ import '../../../autenticacion/presentacion/sesion_controlador.dart';
 /// Encabezado común de todas las pantallas de Ventanilla (Figma): título,
 /// subtítulo, notificaciones y cierre de sesión. No lleva botón de regresar:
 /// se sale con la barra de navegación inferior o con "Cancelar".
+/// Otras secciones (Préstamos) lo reutilizan con su propio [titulo] y [subtitulo].
 class EncabezadoVentanilla extends ConsumerWidget implements PreferredSizeWidget {
-  const EncabezadoVentanilla({super.key});
+  const EncabezadoVentanilla({
+    super.key,
+    this.titulo = 'Ventanilla de entregas',
+    this.subtitulo = 'Entrega de material y equipo',
+  });
+
+  final String titulo;
+  final String subtitulo;
 
   @override
   Size get preferredSize => const Size.fromHeight(72);
@@ -20,12 +28,11 @@ class EncabezadoVentanilla extends ConsumerWidget implements PreferredSizeWidget
       automaticallyImplyLeading: false,
       toolbarHeight: 72,
       titleSpacing: 16,
-      title: const Column(
+      title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Ventanilla de entregas', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 20)),
-          Text('Entrega de material y equipo',
-              style: TextStyle(fontSize: 13, color: Colores.textoSuave)),
+          Text(titulo, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 20)),
+          Text(subtitulo, style: const TextStyle(fontSize: 13, color: Colores.textoSuave)),
         ],
       ),
       actions: [

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'core/tema/tema.dart';
 import 'features/autenticacion/presentacion/autenticacion_rutas.dart';
 import 'features/autenticacion/presentacion/sesion_controlador.dart';
+import 'features/prestamos/presentacion/prestamos_rutas.dart';
 import 'features/ventanilla/presentacion/ventanilla_rutas.dart';
 
 class _AvisoSesion extends ChangeNotifier {
@@ -37,6 +38,7 @@ final proveedorRouter = Provider<GoRouter>((ref) {
     routes: [
       ...rutasAutenticacion,
       ...rutasVentanilla,
+      ...rutasPrestamos,
     ],
   );
   ref.onDispose(router.dispose);

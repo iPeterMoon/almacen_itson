@@ -118,8 +118,29 @@ describe('Préstamos (e2e)', () => {
       expect(res.body).toMatchObject({ total: 1, pagina: 2, porPagina: 10 });
     });
 
-    it('responde 400 con un estado cerrado o un custodio inválido', async () => {
-      for (const query of [{ estado: 'DEVUELTO' }, { trabajadorId: 'abc' }, { porPagina: '51' }]) {
+    it('pasa la búsqueda q a buscar_prestamos sin espacios a los lados', async () => {
+      await http()
+        .get(RUTA)
+        .query({ q: '  sierra ', estado: 'VIGENTE' })
+        .set(autenticado())
+        .expect(200);
+
+      expect(base.rpc).toHaveBeenCalledWith('buscar_prestamos', {
+        p_seguimientos: ['VIGENTE'],
+        p_trabajador_id: undefined,
+        p_limite: 8,
+        p_desplazar: 0,
+        p_texto: 'sierra',
+      });
+    });
+
+    it('responde 400 con un estado cerrado, un custodio o una búsqueda inválidos', async () => {
+      for (const query of [
+        { estado: 'DEVUELTO' },
+        { trabajadorId: 'abc' },
+        { porPagina: '51' },
+        { q: 'a' },
+      ]) {
         const res = await http().get(RUTA).query(query).set(autenticado()).expect(400);
         expect(res.body).toMatchObject({ codigo: 'PETICION_INVALIDA' });
       }

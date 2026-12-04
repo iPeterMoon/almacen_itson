@@ -48,15 +48,17 @@ export class PrestamosController {
   // préstamos a los campus del usuario.
   @Get()
   @ApiOperation({
-    summary: 'Panel de préstamos activos con filtros por estado y custodio (HU10)',
+    summary: 'Panel de préstamos activos con búsqueda y filtros por estado y custodio (HU10)',
     description:
-      'Préstamos activos de los campus del usuario, del más reciente al más antiguo. ' +
-      'Filtros: estado (VIGENTE, PROXIMO_A_VENCER cuando queda un día o menos, VENCIDO) y ' +
-      'trabajadorId del custodio; pagina y porPagina (8 por defecto, máximo 50). ' +
+      'Préstamos activos (no devueltos ni reportados por robo/extravío) de los campus del ' +
+      'usuario, del más reciente al más antiguo. Filtros: q busca por código del activo, ' +
+      'herramienta o custodio, sin distinguir mayúsculas ni acentos; estado (VIGENTE, ' +
+      'PROXIMO_A_VENCER cuando queda un día o menos, VENCIDO) y trabajadorId del custodio; ' +
+      'pagina y porPagina (8 por defecto, máximo 50). ' +
       'diasRestantes viene en VIGENTE y PROXIMO_A_VENCER; diasRetraso en VENCIDO. ' +
       '`conteos` trae cuántos préstamos hay de cada estado para los indicadores: respeta ' +
-      'el custodio pero no el estado elegido. `total` es el de los préstamos que cumplen ' +
-      'los filtros. Sin coincidencias responde 200 con datos [] y total 0.',
+      'la búsqueda y el custodio pero no el estado elegido. `total` es el de los préstamos ' +
+      'que cumplen los filtros. Sin coincidencias responde 200 con datos [] y total 0.',
   })
   @ApiOkResponse({
     description: 'Página del panel con los conteos por estado.',
