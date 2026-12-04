@@ -25,6 +25,7 @@ import {
 import type { Response } from 'express';
 import { Roles } from '../../comun/decoradores/roles.decorator';
 import { UsuarioActual } from '../../comun/decoradores/usuario-actual.decorator';
+import { LARGO_DECLARACION } from '../../comun/dto/limites';
 import { fechaHoraHermosillo, TIPO_CONTENIDO_XLSX } from '../../comun/excel/libro-excel';
 import { Rol } from '../../comun/tipos/usuario-autenticado';
 import type { UsuarioAutenticado } from '../../comun/tipos/usuario-autenticado';
@@ -33,7 +34,9 @@ import { ExportarPrestamosDto } from './dto/exportar-prestamos.dto';
 import { HistorialPrestamosDto } from './dto/historial-prestamos.dto';
 import { PanelPrestamosDto } from './dto/panel-prestamos.dto';
 import { RegistrarDevolucionDto } from './dto/registrar-devolucion.dto';
+import { ReportarRoboExtravioDto } from './dto/reportar-robo-extravio.dto';
 import { LIMITE_EXPORTACION_PRESTAMOS, PrestamosService } from './prestamos.service';
+import { RoboExtravioService } from './robo-extravio.service';
 
 @ApiTags('Préstamos')
 @ApiBearerAuth()
@@ -42,6 +45,7 @@ export class PrestamosController {
   constructor(
     private readonly prestamos: PrestamosService,
     private readonly devoluciones: DevolucionesService,
+    private readonly roboExtravio: RoboExtravioService,
   ) {}
 
   // Sin @Roles, igual que el historial de boletas: buscar_prestamos limita los
@@ -362,6 +366,69 @@ export class PrestamosController {
     @Body() dto: RegistrarDevolucionDto,
   ) {
     return this.devoluciones.registrar(usuario, this.validarId(id), dto);
+  }
+
+  // HU9 E4 (AI-99): el trabajador declara que la herramienta se la robaron o la perdió.
+  // La RPC cierra el préstamo y pasa el activo a ROBO_EXTRAVIO.
+  @Post(':id/robo-extravio')
+  @Roles(Rol.Almacenista, Rol.Supervisor, Rol.SupervisorJefe, Rol.Admin)
+  @ApiOperation({
+    summary: 'Reporta el robo o extravío de un préstamo con la declaración del trabajador (HU9)',
+    description:
+      'Recibe la declaración del trabajador (obligatoria, sin mínimo y de hasta ' +
+      `${LARGO_DECLARACION} caracteres; se quitan los espacios de las orillas) y llama a ` +
+      'reportar_robo_extravio. La RPC guarda la declaración, genera el folio ROB-AAAA-NNNN, ' +
+      'cierra el préstamo como ROBO_EXTRAVIO y deja el activo en ROBO_EXTRAVIO con su ' +
+      'historial. Después se descarta la búsqueda cacheada de activos del campus.',
+  })
+  @ApiCreatedResponse({
+    description: 'Reporte registrado.',
+    schema: { example: { folio: 'ROB-2026-0001' } },
+  })
+  @ApiBadRequestResponse({
+    description: 'El id no es válido o la declaración falta, está vacía o es muy larga.',
+    schema: {
+      example: {
+        codigo: 'PETICION_INVALIDA',
+        mensaje: 'La petición tiene datos inválidos.',
+        detalles: ['Captura la declaración del trabajador.'],
+      },
+    },
+  })
+  @ApiNotFoundResponse({
+    description: 'El préstamo no existe o es de otro campus.',
+    schema: {
+      example: {
+        codigo: 'PRESTAMO_NO_EXISTE',
+        mensaje: 'El préstamo 40 no existe.',
+      },
+    },
+  })
+  @ApiConflictResponse({
+    description: 'El préstamo ya fue devuelto o ya se reportó como robo/extravío.',
+    schema: {
+      example: {
+        codigo: 'PRESTAMO_CERRADO',
+        mensaje: 'El préstamo ya está cerrado (devuelto).',
+      },
+    },
+  })
+  @ApiForbiddenResponse({
+    description:
+      'La cuenta no está activa o la base rechaza la operación sobre el campus del activo.',
+    schema: {
+      example: {
+        codigo: 'CAMPUS_DISTINTO',
+        mensaje: 'El activo pertenece a otro campus.',
+      },
+    },
+  })
+  reportarRoboExtravio(
+    @UsuarioActual() usuario: UsuarioAutenticado,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReportarRoboExtravioDto,
+  ) {
+    return this.roboExtravio.reportar(usuario, this.validarId(id), dto);
   }
 
   private validarId(id: number): number {
