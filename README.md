@@ -82,7 +82,10 @@ Los avisos de préstamos vencidos se exponen en
 | `PATCH` | `/api/v1/notificaciones/leidas`   | Marca como leído un aviso (`{ "id": 12 }`) o todos los no leídos si se omite el body; devuelve `actualizadas` y el conteo restante |
 
 Ambas requieren `Authorization: Bearer <token>`. La base (`obtener_notificaciones` y RLS)
-decide qué está vencido y limita los avisos al usuario autenticado.
+decide qué está vencido y limita los avisos al usuario autenticado. Solo el almacenista y
+los supervisores reciben avisos, uno por préstamo y mientras siga vencido: al abrir, los
+avisos de otro día o de préstamos ya devueltos se cierran solos. La base también ofrece
+`marcar_notificaciones_leidas(p_id)` para marcar uno o todos los avisos propios.
 
 ## API de listas para la boleta
 
