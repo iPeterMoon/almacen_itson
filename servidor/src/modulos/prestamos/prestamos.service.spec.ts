@@ -159,5 +159,55 @@ describe('PrestamosService', () => {
 
       await expect(servicio.panel('token', {})).rejects.toThrow('connection reset');
     });
+
+    it('un error en uno de los conteos también hace fallar el panel', async () => {
+      const { servicio } = crear([
+        { data: [FILA], error: null },
+        conteo(5),
+        { data: null, error: { message: 'SIN_PERMISO: No hay sesión.' } },
+        conteo(3),
+      ]);
+
+      await expect(servicio.panel('token', {})).rejects.toMatchObject({ codigo: 'SIN_PERMISO' });
+    });
+
+    it('un préstamo sin trabajador ni días calculados responde null en esos campos', async () => {
+      const sinTrabajador = {
+        ...FILA,
+        trabajador_id: null,
+        dias_restantes: undefined,
+        dias_retraso: undefined,
+      };
+      const { servicio } = crear([
+        { data: [sinTrabajador], error: null },
+        conteo(0),
+        conteo(0),
+        conteo(1),
+      ]);
+
+      const [prestamo] = (await servicio.panel('token', {})).datos;
+
+      expect(prestamo).toMatchObject({
+        trabajadorId: null,
+        diasRestantes: null,
+        diasRetraso: null,
+      });
+    });
+
+    it('convierte a número los identificadores y totales que llegan como texto', async () => {
+      const comoTexto = { ...FILA, prestamo_id: '40', trabajador_id: '15' };
+      const { servicio } = crear([
+        { data: [comoTexto], error: null },
+        { data: [{ ...FILA, total_resultados: '5' }], error: null },
+        conteo(0),
+        conteo(0),
+      ]);
+
+      const resultado = await servicio.panel('token', { estado: 'VIGENTE' });
+
+      expect(resultado.datos[0]).toMatchObject({ id: 40, trabajadorId: 15 });
+      expect(resultado.conteos.VIGENTE).toBe(5);
+      expect(resultado.total).toBe(5);
+    });
   });
 });

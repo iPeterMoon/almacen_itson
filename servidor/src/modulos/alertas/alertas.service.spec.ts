@@ -63,6 +63,23 @@ describe('AlertasService', () => {
       });
     });
 
+    it('conserva el orden de la RPC, cuenta todos y convierte los ids a número', async () => {
+      const { servicio } = crear({
+        data: [
+          { ...AVISO, id: '14', referencia_id: '41' },
+          { ...AVISO, id: 13, leida_en: null },
+          AVISO,
+        ],
+        error: null,
+      });
+
+      const resultado = await servicio.listar('token');
+
+      expect(resultado.notificaciones.map((n) => n.id)).toEqual([14, 13, 12]);
+      expect(resultado.notificaciones[0].referenciaId).toBe(41);
+      expect(resultado.noLeidas).toBe(3);
+    });
+
     it('sin avisos devuelve una lista vacía y cero no leídas', async () => {
       const { servicio } = crear({ data: null, error: null });
 
@@ -151,6 +168,56 @@ describe('AlertasService', () => {
       await expect(servicio.marcarLeidas('token', 'u-alm', 12)).rejects.not.toBeInstanceOf(
         ErrorNegocio,
       );
+    });
+
+    it('si la actualización falla no cuenta las restantes', async () => {
+      const { servicio, from } = crear({ data: [], error: null }, [
+        { data: null, error: { message: 'connection refused' } },
+        { data: null, error: null, count: 0 },
+      ]);
+
+      await expect(servicio.marcarLeidas('token', 'u-alm')).rejects.toThrow('connection refused');
+      expect(from).toHaveBeenCalledTimes(1);
+    });
+
+    it('propaga un error de negocio al contar las restantes', async () => {
+      const { servicio } = crear({ data: [], error: null }, [
+        { data: [{ id: 12 }], error: null },
+        { data: null, error: { message: 'SIN_PERMISO: No hay sesión.' } },
+      ]);
+
+      await expect(servicio.marcarLeidas('token', 'u-alm', 12)).rejects.toMatchObject({
+        codigo: 'SIN_PERMISO',
+      });
+    });
+
+    it('sin filas actualizadas ni conteo responde ceros', async () => {
+      const { servicio } = crear({ data: [], error: null }, [
+        { data: null, error: null },
+        { data: null, error: null, count: null },
+      ]);
+
+      expect(await servicio.marcarLeidas('token', 'u-alm', 12)).toEqual({
+        actualizadas: 0,
+        noLeidas: 0,
+      });
+    });
+
+    it('usa el token del usuario y registra la fecha de lectura actual', async () => {
+      const antes = Date.now();
+      const { servicio, consultas, clienteDeUsuario, from } = crear({ data: [], error: null }, [
+        { data: [{ id: 12 }], error: null },
+        { data: null, error: null, count: 0 },
+      ]);
+
+      await servicio.marcarLeidas('token-usuario', 'u-alm', 12);
+
+      expect(clienteDeUsuario).toHaveBeenCalledWith('token-usuario');
+      expect(from).toHaveBeenNthCalledWith(1, 'notificaciones');
+      expect(from).toHaveBeenNthCalledWith(2, 'notificaciones');
+      const [{ leida_en }] = consultas[0].update.mock.calls[0] as [{ leida_en: string }];
+      expect(Date.parse(leida_en)).toBeGreaterThanOrEqual(antes);
+      expect(Date.parse(leida_en)).toBeLessThanOrEqual(Date.now());
     });
   });
 });

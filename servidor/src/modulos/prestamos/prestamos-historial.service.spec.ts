@@ -297,6 +297,82 @@ describe('PrestamosService', () => {
 
       await expect(servicio.historial('token', {})).rejects.toThrow('connection reset');
     });
+
+    it('en la primera página sin filas no repite la consulta para el total', async () => {
+      const { servicio, rpc } = crear({}, [{ data: [], error: null }]);
+
+      expect((await servicio.historial('token', { q: 'nada' })).total).toBe(0);
+      expect(rpc).toHaveBeenCalledTimes(1);
+    });
+
+    it('sin fecha de devolución decide el cumplimiento por los días de retraso', async () => {
+      const devuelto = { ...FILA_HISTORIAL, seguimiento: 'DEVUELTO', devuelto_en: null };
+      const { servicio } = crear({}, [
+        {
+          data: [
+            { ...devuelto, dias_retraso: 3 },
+            { ...devuelto, dias_retraso: 0 },
+            { ...devuelto, dias_retraso: null },
+          ],
+          error: null,
+        },
+      ]);
+
+      const resultado = await servicio.historial('token', {});
+
+      expect(resultado.datos.map((p) => p.cumplimiento)).toEqual([
+        'CON_RETRASO',
+        'A_TIEMPO',
+        'A_TIEMPO',
+      ]);
+    });
+
+    it('con una fecha no válida también decide por los días de retraso', async () => {
+      const { servicio } = crear({}, [
+        {
+          data: [
+            {
+              ...FILA_HISTORIAL,
+              seguimiento: 'DEVUELTO',
+              devuelto_en: 'no es fecha',
+              dias_retraso: 1,
+            },
+          ],
+          error: null,
+        },
+      ]);
+
+      const [prestamo] = (await servicio.historial('token', {})).datos;
+
+      expect(prestamo.cumplimiento).toBe('CON_RETRASO');
+    });
+
+    it('un préstamo devuelto antes de la fecha prevista queda A_TIEMPO con su condición', async () => {
+      const { servicio } = crear({}, [
+        {
+          data: [
+            {
+              ...FILA_HISTORIAL,
+              trabajador_id: null,
+              seguimiento: 'DEVUELTO',
+              devuelto_en: '2026-11-29T16:00:00.000Z',
+              dias_retraso: 0,
+              condicion: 'BUEN_ESTADO',
+            },
+          ],
+          error: null,
+        },
+      ]);
+
+      const [prestamo] = (await servicio.historial('token', {})).datos;
+
+      expect(prestamo).toMatchObject({
+        trabajadorId: null,
+        devueltoEn: '2026-11-29T16:00:00.000Z',
+        condicion: 'BUEN_ESTADO',
+        cumplimiento: 'A_TIEMPO',
+      });
+    });
   });
 
   describe('obtener', () => {
@@ -479,6 +555,117 @@ describe('PrestamosService', () => {
       });
 
       await expect(servicio.obtener('token', 40)).rejects.toThrow('connection reset');
+    });
+
+    const DEVUELTO = {
+      ...FILA_DETALLE,
+      estado: 'DEVUELTO',
+      seguimiento: 'DEVUELTO',
+      dias_restantes: null,
+      dias_retraso: 0,
+      devuelto_en: '2026-11-22T10:00:00.000Z',
+      condicion: 'BUEN_ESTADO',
+    };
+    const ROBO = {
+      ...FILA_DETALLE,
+      estado: 'ROBO_EXTRAVIO',
+      seguimiento: 'ROBO_EXTRAVIO',
+      dias_restantes: null,
+    };
+
+    it('un préstamo devuelto antes de la fecha prevista queda A_TIEMPO', async () => {
+      const { servicio } = crear({
+        vista_seguimiento_prestamos: { data: DEVUELTO, error: null },
+        devoluciones: {
+          data: { ...DEVOLUCION, devuelto_en: DEVUELTO.devuelto_en, dias_retraso: 0 },
+          error: null,
+        },
+      });
+
+      const resultado = await servicio.obtener('token', 40);
+
+      expect(resultado.cumplimiento).toBe('A_TIEMPO');
+      expect(resultado.devolucion?.diasRetraso).toBe(0);
+    });
+
+    it('si el préstamo devuelto no tiene registro de devolución responde devolucion null', async () => {
+      const { servicio } = crear({
+        vista_seguimiento_prestamos: { data: DEVUELTO, error: null },
+        devoluciones: { data: null, error: null },
+      });
+
+      expect((await servicio.obtener('token', 40)).devolucion).toBeNull();
+    });
+
+    it('si el robo no tiene reporte registrado responde reporteRobo null', async () => {
+      const { servicio } = crear({
+        vista_seguimiento_prestamos: { data: ROBO, error: null },
+        reportes_robo_extravio: { data: null, error: null },
+      });
+
+      expect((await servicio.obtener('token', 40)).reporteRobo).toBeNull();
+    });
+
+    it('propaga un error de negocio al consultar la devolución', async () => {
+      const { servicio } = crear({
+        vista_seguimiento_prestamos: { data: DEVUELTO, error: null },
+        devoluciones: { data: null, error: { message: 'SIN_PERMISO: No hay sesión.' } },
+      });
+
+      await expect(servicio.obtener('token', 40)).rejects.toMatchObject({
+        codigo: 'SIN_PERMISO',
+      });
+    });
+
+    it('un error inesperado al consultar la devolución se propaga como error genérico', async () => {
+      const { servicio } = crear({
+        vista_seguimiento_prestamos: { data: DEVUELTO, error: null },
+        devoluciones: { data: null, error: { message: 'connection reset' } },
+      });
+
+      await expect(servicio.obtener('token', 40)).rejects.toThrow('connection reset');
+    });
+
+    it('propaga un error de negocio al consultar el reporte de robo', async () => {
+      const { servicio } = crear({
+        vista_seguimiento_prestamos: { data: ROBO, error: null },
+        reportes_robo_extravio: { data: null, error: { message: 'SIN_PERMISO: No hay sesión.' } },
+      });
+
+      await expect(servicio.obtener('token', 40)).rejects.toMatchObject({
+        codigo: 'SIN_PERMISO',
+      });
+    });
+
+    it('un error inesperado al consultar el reporte se propaga como error genérico', async () => {
+      const { servicio } = crear({
+        vista_seguimiento_prestamos: { data: ROBO, error: null },
+        reportes_robo_extravio: { data: null, error: { message: 'connection reset' } },
+      });
+
+      await expect(servicio.obtener('token', 40)).rejects.toThrow('connection reset');
+    });
+
+    it('un préstamo sin trabajador responde el solicitante con trabajadorId null', async () => {
+      const { servicio } = crear({
+        vista_seguimiento_prestamos: {
+          data: { ...FILA_DETALLE, trabajador_id: null, custodio: 'Externo' },
+          error: null,
+        },
+      });
+
+      expect((await servicio.obtener('token', 40)).solicitante).toEqual({
+        trabajadorId: null,
+        nombre: 'Externo',
+      });
+    });
+
+    it('el mensaje de PRESTAMO_NO_EXISTE incluye el id buscado', async () => {
+      const { servicio } = crear({
+        vista_seguimiento_prestamos: { data: null, error: null },
+      });
+
+      await expect(servicio.obtener('token', 99)).rejects.toThrow('El préstamo 99 no existe.');
     });
   });
 });
