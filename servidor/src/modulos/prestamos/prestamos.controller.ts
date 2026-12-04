@@ -1,35 +1,48 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
   Param,
   ParseIntPipe,
+  Post,
   Query,
   Res,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiProduces,
   ApiTags,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { Roles } from '../../comun/decoradores/roles.decorator';
 import { UsuarioActual } from '../../comun/decoradores/usuario-actual.decorator';
 import { fechaHoraHermosillo, TIPO_CONTENIDO_XLSX } from '../../comun/excel/libro-excel';
+import { Rol } from '../../comun/tipos/usuario-autenticado';
 import type { UsuarioAutenticado } from '../../comun/tipos/usuario-autenticado';
+import { DevolucionesService } from './devoluciones.service';
 import { ExportarPrestamosDto } from './dto/exportar-prestamos.dto';
 import { HistorialPrestamosDto } from './dto/historial-prestamos.dto';
 import { PanelPrestamosDto } from './dto/panel-prestamos.dto';
+import { RegistrarDevolucionDto } from './dto/registrar-devolucion.dto';
 import { LIMITE_EXPORTACION_PRESTAMOS, PrestamosService } from './prestamos.service';
 
 @ApiTags('Préstamos')
 @ApiBearerAuth()
 @Controller('prestamos')
 export class PrestamosController {
-  constructor(private readonly prestamos: PrestamosService) {}
+  constructor(
+    private readonly prestamos: PrestamosService,
+    private readonly devoluciones: DevolucionesService,
+  ) {}
 
   // Sin @Roles, igual que el historial de boletas: buscar_prestamos limita los
   // préstamos a los campus del usuario.
@@ -262,11 +275,99 @@ export class PrestamosController {
     },
   })
   obtener(@UsuarioActual() usuario: UsuarioAutenticado, @Param('id', ParseIntPipe) id: number) {
+    return this.prestamos.obtener(usuario.token, this.validarId(id));
+  }
+
+  // HU9 E1-E3: dictamen físico, firmas y folio DEV-. La RPC cierra el préstamo y
+  // cambia el activo a DISPONIBLE o EN_REPARACION según la condición.
+  @Post(':id/devolucion')
+  @Roles(Rol.Almacenista, Rol.Supervisor, Rol.SupervisorJefe, Rol.Admin)
+  @ApiOperation({
+    summary: 'Registra la devolución de un préstamo con firmas y dictamen (HU9)',
+    description:
+      'Recibe la condición del activo (BUEN_ESTADO o DANADO), la descripción del daño ' +
+      '(obligatoria si está dañado), observaciones y las firmas de quien entrega y de quien ' +
+      'recibe en base64 (PNG, JPG o WebP de hasta 500 KB cada una). El servidor sube ambas ' +
+      'firmas al bucket privado "firmas" y llama a registrar_devolucion. La RPC genera el folio ' +
+      'DEV-AAAA-NNNN, calcula los días de retraso en hora de Hermosillo, cierra el préstamo y ' +
+      'deja el activo DISPONIBLE o EN_REPARACION. Después se descarta la búsqueda cacheada de ' +
+      'activos del campus.',
+  })
+  @ApiCreatedResponse({
+    description: 'Devolución registrada.',
+    schema: {
+      example: {
+        devolucionId: 12,
+        folio: 'DEV-2026-0001',
+        diasRetraso: 2,
+        estadoActivo: 'EN_REPARACION',
+      },
+    },
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Cuerpo inválido: condición desconocida, falta una firma o falta la descripción del daño.',
+    schema: {
+      example: {
+        codigo: 'PETICION_INVALIDA',
+        mensaje: 'La petición tiene datos inválidos.',
+        detalles: ['descripcionDano should not be empty'],
+      },
+    },
+  })
+  @ApiNotFoundResponse({
+    description: 'El préstamo no existe o es de otro campus.',
+    schema: {
+      example: {
+        codigo: 'PRESTAMO_NO_EXISTE',
+        mensaje: 'El préstamo 40 no existe.',
+      },
+    },
+  })
+  @ApiConflictResponse({
+    description: 'El préstamo ya fue devuelto o reportado como robo/extravío.',
+    schema: {
+      example: {
+        codigo: 'PRESTAMO_CERRADO',
+        mensaje: 'El préstamo 40 ya está cerrado (devuelto).',
+      },
+    },
+  })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'La base o Storage rechazan la devolución: firmas inválidas o no subidas, descripción ' +
+      'requerida o condición inválida.',
+    schema: {
+      example: {
+        codigo: 'FIRMA_INVALIDA',
+        mensaje: 'La firma debe ser una imagen PNG, JPG o WebP.',
+      },
+    },
+  })
+  @ApiForbiddenResponse({
+    description:
+      'La cuenta no está activa o la base rechaza la operación sobre el campus del activo.',
+    schema: {
+      example: {
+        codigo: 'CAMPUS_DISTINTO',
+        mensaje: 'El activo pertenece a otro campus.',
+      },
+    },
+  })
+  registrarDevolucion(
+    @UsuarioActual() usuario: UsuarioAutenticado,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RegistrarDevolucionDto,
+  ) {
+    return this.devoluciones.registrar(usuario, this.validarId(id), dto);
+  }
+
+  private validarId(id: number): number {
     // ParseIntPipe acepta cualquier cadena de dígitos: un id fuera de 2^53
     // pierde precisión y uno fuera de bigint hace que PostgREST responda 500.
     if (!Number.isSafeInteger(id) || id <= 0) {
       throw new BadRequestException('El id del préstamo no es válido.');
     }
-    return this.prestamos.obtener(usuario.token, id);
+    return id;
   }
 }
