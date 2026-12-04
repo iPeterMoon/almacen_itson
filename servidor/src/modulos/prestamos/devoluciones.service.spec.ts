@@ -1,0 +1,220 @@
+import { FirmasService } from '../../comun/firmas/firmas.service';
+import { SupabaseService } from '../../supabase/supabase.service';
+import { Rol, UsuarioAutenticado } from '../../comun/tipos/usuario-autenticado';
+import { CacheActivosService } from './cache-activos.service';
+import { DevolucionesService } from './devoluciones.service';
+import { RegistrarDevolucionDto } from './dto/registrar-devolucion.dto';
+
+const USUARIO: UsuarioAutenticado = {
+  id: 'u-alm',
+  nombre: 'Alicia García',
+  rol: Rol.Almacenista,
+  campusId: 1,
+  token: 'token-usuario',
+};
+
+const FIRMA = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
+
+const DTO: RegistrarDevolucionDto = {
+  condicion: 'BUEN_ESTADO',
+  firmaEntrega: FIRMA,
+  firmaRecibe: FIRMA,
+};
+
+const DEVOLUCION = {
+  devolucion_id: 12,
+  folio: 'DEV-2026-0001',
+  dias_retraso: 2,
+  estado_activo: 'DISPONIBLE',
+};
+
+interface Respuesta {
+  data: unknown;
+  error: { message: string } | null;
+}
+
+function crear(opciones: { prestamo?: Respuesta; rpc?: Respuesta } = {}) {
+  const prestamo = opciones.prestamo ?? {
+    data: { campus_id: 2, estado: 'ACTIVO' },
+    error: null,
+  };
+  const rpcResultado = opciones.rpc ?? { data: [DEVOLUCION], error: null };
+
+  const maybeSingle = jest.fn().mockResolvedValue(prestamo);
+  const eq = jest.fn(() => ({ maybeSingle }));
+  const select = jest.fn(() => ({ eq }));
+  const from = jest.fn(() => ({ select }));
+  const rpc = jest.fn().mockResolvedValue(rpcResultado);
+  const cliente = { from, rpc };
+
+  const supabase = {
+    clienteDeUsuario: jest.fn(() => cliente),
+  } as unknown as SupabaseService;
+
+  const subir = jest.fn((_: string, __: string, ___: number, tipo: string) =>
+    Promise.resolve({ ruta: tipo === 'ENTREGA' ? '2/firma-entrega.png' : '2/firma-recibe.png' }),
+  );
+  const validar = jest.fn();
+  const firmas = { subir, validar } as unknown as FirmasService;
+  const cacheActivos = { invalidarCampus: jest.fn() } as unknown as CacheActivosService;
+
+  return {
+    servicio: new DevolucionesService(supabase, firmas, cacheActivos),
+    supabase,
+    from,
+    rpc,
+    subir,
+    validar,
+    cacheActivos,
+  };
+}
+
+describe('DevolucionesService', () => {
+  it('sube las firmas, llama a la RPC en buen estado y devuelve el folio DEV-', async () => {
+    const { servicio, from, rpc, subir, validar, cacheActivos } = crear();
+
+    const resultado = await servicio.registrar(USUARIO, 40, DTO);
+
+    expect(from).toHaveBeenCalledWith('vista_seguimiento_prestamos');
+    expect(validar).toHaveBeenNthCalledWith(1, DTO.firmaEntrega);
+    expect(validar).toHaveBeenNthCalledWith(2, DTO.firmaRecibe);
+    expect(subir).toHaveBeenNthCalledWith(1, 'token-usuario', DTO.firmaEntrega, 2, 'ENTREGA');
+    expect(subir).toHaveBeenNthCalledWith(2, 'token-usuario', DTO.firmaRecibe, 2, 'RECIBE');
+    expect(rpc).toHaveBeenCalledWith('registrar_devolucion', {
+      p_prestamo_id: 40,
+      p_condicion: 'BUEN_ESTADO',
+      p_descripcion_dano: undefined,
+      p_observaciones: undefined,
+      p_firma_entrega: '2/firma-entrega.png',
+      p_firma_recibe: '2/firma-recibe.png',
+    });
+    expect(cacheActivos.invalidarCampus).toHaveBeenCalledWith(2, 1);
+    expect(resultado).toEqual({
+      devolucionId: 12,
+      folio: 'DEV-2026-0001',
+      diasRetraso: 2,
+      estadoActivo: 'DISPONIBLE',
+    });
+  });
+
+  it('manda la descripción del daño y devuelve el activo en reparación', async () => {
+    const { servicio, rpc } = crear({
+      rpc: { data: [{ ...DEVOLUCION, estado_activo: 'EN_REPARACION' }], error: null },
+    });
+    const danado: RegistrarDevolucionDto = {
+      ...DTO,
+      condicion: 'DANADO',
+      descripcionDano: 'Broca trabada',
+    };
+
+    const resultado = await servicio.registrar(USUARIO, 40, danado);
+
+    expect(rpc).toHaveBeenCalledWith(
+      'registrar_devolucion',
+      expect.objectContaining({
+        p_condicion: 'DANADO',
+        p_descripcion_dano: 'Broca trabada',
+      }),
+    );
+    expect(resultado.estadoActivo).toBe('EN_REPARACION');
+  });
+
+  it('responde PRESTAMO_NO_EXISTE y no sube firmas si la RLS no devuelve el préstamo', async () => {
+    const { servicio, subir, rpc } = crear({ prestamo: { data: null, error: null } });
+
+    await expect(servicio.registrar(USUARIO, 999, DTO)).rejects.toMatchObject({
+      codigo: 'PRESTAMO_NO_EXISTE',
+      message: 'El préstamo 999 no existe.',
+    });
+    expect(subir).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('responde PRESTAMO_CERRADO antes de subir firmas si el préstamo ya no está activo', async () => {
+    const { servicio, subir, rpc } = crear({
+      prestamo: { data: { campus_id: 2, estado: 'DEVUELTO' }, error: null },
+    });
+
+    await expect(servicio.registrar(USUARIO, 40, DTO)).rejects.toMatchObject({
+      codigo: 'PRESTAMO_CERRADO',
+    });
+    expect(subir).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('no sube firmas si falta la descripción de un activo dañado', async () => {
+    const { servicio, subir, rpc } = crear();
+
+    await expect(
+      servicio.registrar(USUARIO, 40, {
+        ...DTO,
+        condicion: 'DANADO',
+        descripcionDano: '   ',
+      }),
+    ).rejects.toMatchObject({ codigo: 'DESCRIPCION_REQUERIDA' });
+    expect(subir).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('valida las dos firmas antes de subir para no dejar archivos huérfanos', async () => {
+    const { servicio, validar, subir, rpc } = crear();
+    validar.mockImplementationOnce(() => {
+      throw Object.assign(new Error('firma inválida'), { codigo: 'FIRMA_INVALIDA' });
+    });
+
+    await expect(servicio.registrar(USUARIO, 40, DTO)).rejects.toMatchObject({
+      codigo: 'FIRMA_INVALIDA',
+    });
+    expect(subir).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('propaga FIRMA_INVALIDA y no llama a la RPC si una firma no es válida', async () => {
+    const { servicio, subir, rpc } = crear();
+    subir.mockImplementationOnce(() =>
+      Promise.reject(Object.assign(new Error('firma inválida'), { codigo: 'FIRMA_INVALIDA' })),
+    );
+
+    await expect(servicio.registrar(USUARIO, 40, DTO)).rejects.toMatchObject({
+      codigo: 'FIRMA_INVALIDA',
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('traduce los errores de negocio de la RPC y no invalida la caché', async () => {
+    const { servicio, cacheActivos } = crear({
+      rpc: {
+        data: null,
+        error: { message: 'PRESTAMO_CERRADO: El préstamo ya está cerrado (devuelto).' },
+      },
+    });
+
+    await expect(servicio.registrar(USUARIO, 40, DTO)).rejects.toMatchObject({
+      codigo: 'PRESTAMO_CERRADO',
+      message: 'El préstamo ya está cerrado (devuelto).',
+      estadoHttp: 409,
+    });
+    expect(cacheActivos.invalidarCampus).not.toHaveBeenCalled();
+  });
+
+  it('normaliza los números que devuelve PostgREST', async () => {
+    const { servicio } = crear({
+      rpc: {
+        data: [
+          {
+            devolucion_id: '12',
+            folio: 'DEV-2026-0001',
+            dias_retraso: '0',
+            estado_activo: 'DISPONIBLE',
+          },
+        ],
+        error: null,
+      },
+    });
+
+    const resultado = await servicio.registrar(USUARIO, 40, DTO);
+
+    expect(resultado.devolucionId).toBe(12);
+    expect(resultado.diasRetraso).toBe(0);
+  });
+});
