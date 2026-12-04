@@ -121,6 +121,30 @@ describe('PrestamosService', () => {
       expect(resultado).toMatchObject({ pagina: 3, porPagina: 20 });
     });
 
+    it('con q busca el texto en la página y en los conteos de cada estado', async () => {
+      const { servicio, rpc } = crear();
+
+      await servicio.panel('token', { q: 'taladro' });
+
+      expect(rpc).toHaveBeenCalledTimes(4);
+      expect(rpc).toHaveBeenNthCalledWith(1, 'buscar_prestamos', {
+        p_seguimientos: ['VIGENTE', 'PROXIMO_A_VENCER', 'VENCIDO'],
+        p_trabajador_id: undefined,
+        p_limite: 8,
+        p_desplazar: 0,
+        p_texto: 'taladro',
+      });
+      ['VIGENTE', 'PROXIMO_A_VENCER', 'VENCIDO'].forEach((s, i) =>
+        expect(rpc).toHaveBeenNthCalledWith(i + 2, 'buscar_prestamos', {
+          p_seguimientos: [s],
+          p_trabajador_id: undefined,
+          p_limite: 1,
+          p_desplazar: 0,
+          p_texto: 'taladro',
+        }),
+      );
+    });
+
     it('una página fuera de rango responde sin filas pero con el total real', async () => {
       const { servicio } = crear([{ data: [], error: null }, conteo(5), conteo(1), conteo(3)]);
 

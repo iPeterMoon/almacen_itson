@@ -171,10 +171,18 @@ export class PrestamosService {
     const cliente = this.supabase.clienteDeUsuario(token);
     const seguimientos: SeguimientoPanel[] = dto.estado ? [dto.estado] : [...SEGUIMIENTOS_PANEL];
 
+    // El texto de búsqueda (q) se aplica a la página y a los conteos.
     const [filas, ...totales] = await Promise.all([
-      this.buscar(cliente, seguimientos, dto.trabajadorId, porPagina, (pagina - 1) * porPagina),
+      this.buscar(
+        cliente,
+        seguimientos,
+        dto.trabajadorId,
+        porPagina,
+        (pagina - 1) * porPagina,
+        dto.q,
+      ),
       // Una fila basta: cada fila trae el total de su seguimiento.
-      ...SEGUIMIENTOS_PANEL.map((s) => this.buscar(cliente, [s], dto.trabajadorId, 1, 0)),
+      ...SEGUIMIENTOS_PANEL.map((s) => this.buscar(cliente, [s], dto.trabajadorId, 1, 0, dto.q)),
     ]);
 
     const conteos = Object.fromEntries(

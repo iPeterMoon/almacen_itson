@@ -50,8 +50,38 @@ describe('PanelPrestamosDto', () => {
     expect((await validar({ porPagina: '51' })).campos).toEqual(['porPagina']);
   });
 
-  it('rechaza parámetros que no existen, como q o limite', async () => {
-    expect((await validar({ q: 'taladro' })).campos).toEqual(['q']);
+  it('rechaza parámetros que no existen, como limite', async () => {
     expect((await validar({ limite: '5' })).campos).toEqual(['limite']);
+  });
+
+  describe('q (búsqueda por código, equipo o solicitante)', () => {
+    it('acepta el texto y le quita los espacios de los lados', async () => {
+      const { dto, campos } = await validar({ q: '  taladro ' });
+
+      expect(campos).toEqual([]);
+      expect(dto.q).toBe('taladro');
+    });
+
+    it('trata el texto vacío o solo con espacios como sin búsqueda', async () => {
+      for (const q of ['', '   ']) {
+        const { dto, campos } = await validar({ q });
+        expect(campos).toEqual([]);
+        expect(dto.q).toBeUndefined();
+      }
+    });
+
+    it('rechaza menos de 2 o más de 100 caracteres', async () => {
+      expect((await validar({ q: 'a' })).campos).toEqual(['q']);
+      expect((await validar({ q: 'a'.repeat(101) })).campos).toEqual(['q']);
+    });
+
+    it('rechaza caracteres fuera del patrón de búsqueda', async () => {
+      expect((await validar({ q: 'taladro;drop' })).campos).toEqual(['q']);
+    });
+
+    it('se combina con estado y custodio', async () => {
+      const { campos } = await validar({ q: 'TAL-001', estado: 'VENCIDO', trabajadorId: '15' });
+      expect(campos).toEqual([]);
+    });
   });
 });
