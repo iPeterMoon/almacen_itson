@@ -167,6 +167,64 @@ describe('PrestamosService.exportar', () => {
     expect(total).toBe(0);
   });
 
+  it('la cabecera tiene las diez columnas en español, en negritas y fija al desplazarse', async () => {
+    const { servicio } = crear({ data: [VENCIDO], error: null });
+
+    const { hoja, filas } = await leer(
+      (await servicio.exportar('token', dto({ vista: 'panel' }))).archivo,
+    );
+
+    // Texto literal: si alguien cambia la constante, esta prueba lo detecta.
+    expect(filas[0]).toEqual([
+      'código',
+      'equipo',
+      'modelo',
+      'serie',
+      'solicitante',
+      'fecha de préstamo',
+      'fecha prevista',
+      'fecha de devolución',
+      'estado',
+      'días de retraso',
+    ]);
+    expect(hoja.getRow(1).font).toMatchObject({ bold: true });
+    expect(hoja.getRow(2).font?.bold).toBeFalsy();
+    expect(hoja.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 });
+    expect(hoja.columns.map((c) => c.width)).toEqual([14, 28, 16, 18, 28, 18, 18, 20, 18, 16]);
+  });
+
+  it('un seguimiento desconocido se escribe tal cual y la RPC sin datos se trata como vacía', async () => {
+    const { servicio } = crear({ data: [{ ...VENCIDO, seguimiento: 'OTRO' }], error: null });
+    const { filas } = await leer(
+      (await servicio.exportar('token', dto({ vista: 'historial' }))).archivo,
+    );
+    expect(filas[1][8]).toBe('OTRO');
+
+    const sinDatos = crear({ data: null, error: null });
+    const resultado = await sinDatos.servicio.exportar('token', dto({ vista: 'panel' }));
+    expect(resultado.total).toBe(0);
+    expect((await leer(resultado.archivo)).filas).toHaveLength(1);
+  });
+
+  it('el estado elegido tiene prioridad sobre la vista panel', async () => {
+    const { servicio, rpc } = crear({ data: [], error: null });
+
+    await servicio.exportar('token', dto({ vista: 'panel', estado: 'PROXIMO_A_VENCER' }));
+
+    expect(rpc).toHaveBeenCalledWith(
+      'buscar_prestamos',
+      expect.objectContaining({ p_seguimientos: ['PROXIMO_A_VENCER'] }),
+    );
+  });
+
+  it('un error inesperado de la base se propaga como error genérico', async () => {
+    const { servicio } = crear({ data: null, error: { message: 'connection reset' } });
+
+    await expect(servicio.exportar('token', dto({ vista: 'panel' }))).rejects.toThrow(
+      'connection reset',
+    );
+  });
+
   it('propaga un error de negocio de la RPC', async () => {
     const { servicio } = crear({ data: null, error: { message: 'SIN_PERMISO: No hay sesión.' } });
 
