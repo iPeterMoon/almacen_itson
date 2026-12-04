@@ -88,7 +88,8 @@ describe('Devolución de préstamos (e2e)', () => {
     expect(base.storage.from).toHaveBeenCalledTimes(2);
     expect(base.storage.from).toHaveBeenNthCalledWith(1, 'firmas');
     expect(base.storage.from).toHaveBeenNthCalledWith(2, 'firmas');
-    const rutas = base.subir.mock.calls.map(([ruta]) => ruta as string);
+    const llamadasSubida = base.subir.mock.calls as unknown as [string, ...unknown[]][];
+    const rutas = llamadasSubida.map(([ruta]) => ruta);
     expect(rutas).toEqual([
       expect.stringMatching(/^2\/[0-9a-f-]+-firma-entrega\.png$/),
       expect.stringMatching(/^2\/[0-9a-f-]+-firma-recibe\.png$/),
