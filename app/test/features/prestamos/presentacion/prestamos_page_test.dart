@@ -72,13 +72,17 @@ Future<void> _escribir(WidgetTester tester, String hint, String texto) async {
 Future<void> _buscarActivo(WidgetTester tester, String texto) =>
     _escribir(tester, PanelPrestamosActivos.hintBusqueda, texto);
 
+// El color de la tarjeta va en su Material (así se ve el efecto al tocarla).
 Color? _fondoTarjeta(WidgetTester tester, String titulo) {
-  final caja = tester.widget<Container>(
-    find
-        .ancestor(of: find.text(titulo), matching: find.byType(Container))
-        .first,
+  final tarjeta = find.ancestor(
+    of: find.text(titulo),
+    matching: find.byType(TarjetaNoDevuelto),
   );
-  return (caja.decoration as BoxDecoration?)?.color;
+  return tester
+      .widget<Material>(
+        find.descendant(of: tarjeta, matching: find.byType(Material)).first,
+      )
+      .color;
 }
 
 void main() {
@@ -173,7 +177,7 @@ void main() {
       expect(y, orderedEquals([...y]..sort()));
     });
 
-    testWidgets('la tabla muestra los vigentes con "Activo · Quedan X días"', (
+    testWidgets('la tabla muestra los vigentes con "Quedan X días"', (
       tester,
     ) async {
       final repo = PrestamosRepoFalso();
@@ -191,7 +195,18 @@ void main() {
       expect(find.text('Código'), findsNothing);
       // 2026-10-17T15:57Z en Hermosillo (UTC-7), con el formato del Figma.
       expect(find.text('08:57 a.m. 17/10/2026'), findsNWidgets(8));
-      expect(find.text('Activo · Quedan 3 días'), findsNWidgets(8));
+      expect(find.text('Quedan 3 días'), findsNWidgets(8));
+      // Solo los días que quedan, en una píldora azul (sin la palabra "Activo").
+      expect(find.textContaining('Activo ·'), findsNothing);
+      final pildora = tester.widget<Container>(
+        find
+            .ancestor(
+              of: find.text('Quedan 3 días').first,
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      expect((pildora.decoration as BoxDecoration?)?.color, Colores.infoFondo);
       // Hay 12 vigentes: no caben en una página, así que aparece el paginador.
       expect(find.text('Mostrando 8 de 12 registros'), findsOneWidget);
     });
@@ -204,13 +219,13 @@ void main() {
       );
       await _abrir(tester, repo);
 
-      expect(find.text('Activo · Quedan 3 días'), findsNWidgets(5));
+      expect(find.text('Quedan 3 días'), findsNWidgets(5));
       expect(find.textContaining('Mostrando'), findsNothing);
       expect(find.text('Siguiente'), findsNothing);
     });
 
     testWidgets(
-      '"Equipo no devuelto": a tiempo en azul y vencidos en amarillo',
+      '"Equipo no devuelto": próximos a vencer en amarillo y vencidos en rojo',
       (tester) async {
         await _abrir(tester, PrestamosRepoFalso());
 
@@ -224,8 +239,8 @@ void main() {
         expect(find.text('Retraso de 2 días'), findsNWidgets(6));
         // Fecha prevista de devolución (2026-10-20T15:57Z en Hermosillo).
         expect(find.text('08:57 a.m. 20/10/2026'), findsNWidgets(8));
-        expect(_fondoTarjeta(tester, 'ACT-008 · Taladro'), Colores.infoFondo);
-        expect(_fondoTarjeta(tester, 'ACT-006 · Sierra'), Colores.avisoFondo);
+        expect(_fondoTarjeta(tester, 'ACT-008 · Taladro'), Colores.avisoFondo);
+        expect(_fondoTarjeta(tester, 'ACT-006 · Sierra'), Colores.peligroFondo);
         // Primero los próximos a vencer.
         expect(
           tester.getTopLeft(find.text('ACT-007 · Taladro')).dy,
@@ -244,7 +259,7 @@ void main() {
 
         expect(repo.pedidosTabla.last.consulta, 'mario');
         // Vigentes de Mario Acosta: 20, 18, 16, 14, 12 y 10.
-        expect(find.text('Activo · Quedan 3 días'), findsNWidgets(6));
+        expect(find.text('Quedan 3 días'), findsNWidgets(6));
         expect(find.text('Juan Soto'), findsNothing);
         // No devueltos de Mario: el 8 (próximo a vencer) y los vencidos 6, 4 y 2.
         expect(find.byType(TarjetaNoDevuelto), findsNWidgets(4));
@@ -256,7 +271,7 @@ void main() {
 
       await _buscarActivo(tester, 'act-015');
       expect(find.text('ACT-015'), findsOneWidget);
-      expect(find.text('Activo · Quedan 3 días'), findsOneWidget);
+      expect(find.text('Quedan 3 días'), findsOneWidget);
       expect(
         find.text('Ningún equipo no devuelto coincide con la búsqueda.'),
         findsOneWidget,
@@ -399,9 +414,9 @@ void main() {
                     as BoxDecoration?)
                 ?.color;
         expect(fondo('A tiempo'), Colores.exitoFondo);
-        expect(fondo('Tardío'), Colores.exitoFondo); // devuelto con retraso sigue siendo verde
-        expect(fondo('Vencido'), Colores.avisoFondo); // vencido sin devolver = amarillo
-        expect(fondo('Vence hoy'), Colores.infoFondo); // aún a tiempo = azul
+        expect(fondo('Tardío'), Colores.tardeFondo);
+        expect(fondo('Vencido'), Colores.peligroFondo);
+        expect(fondo('Vence hoy'), Colores.avisoFondo);
         expect(fondo('Quedan 3 días'), Colores.infoFondo);
       },
     );

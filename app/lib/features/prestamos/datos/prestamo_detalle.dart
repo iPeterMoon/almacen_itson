@@ -248,29 +248,61 @@ int diasRetrasoDetalle(PrestamoDetalle p) =>
 bool conRetrasoDetalle(PrestamoDetalle p) =>
     p.cumplimiento == 'CON_RETRASO' || diasRetrasoDetalle(p) > 0;
 
-/// Texto de cumplimiento HU10 para el modal de detalle.
-/// Exactamente `A tiempo`, `Quedan X días`, `Retraso de X días` (+ `Robo o extravío`).
-String textoCumplimientoDetalle(PrestamoDetalle p) {
-  if (p.roboExtravio) return 'Robo o extravío';
+/// Cuánto duró (o lleva) el retraso. Si pasó al menos un día calendario usa los días
+/// del servidor ("2 días"). Si fue el mismo día, después de la hora prevista, el
+/// servidor manda 0 días, así que se calculan las horas: "3 horas", "1 hora" o
+/// "menos de 1 hora". Devuelto: hasta la devolución; sin devolver: hasta [ahora].
+/// null si faltan las fechas para calcularlo.
+String? duracionRetrasoDetalle(PrestamoDetalle p, {DateTime? ahora}) {
+  final dias = diasRetrasoDetalle(p);
+  if (dias > 0) return _dias(dias);
+  final previsto = DateTime.tryParse(p.fechaPrevista);
+  final fin = p.devuelto
+      ? DateTime.tryParse(p.devolucion?.devueltoEn ?? p.devueltoEn ?? '')
+      : (ahora ?? DateTime.now());
+  if (previsto == null || fin == null) return null;
+  return textoHoras(fin.difference(previsto));
+}
 
+String _textoRetraso(PrestamoDetalle p, DateTime? ahora) {
+  final duracion = duracionRetrasoDetalle(p, ahora: ahora);
+  return duracion == null ? 'Con retraso' : 'Retraso de $duracion';
+}
+
+/// Categoría de cumplimiento del préstamo; define el color de sus píldoras, el mismo
+/// que en el historial (ver `EtiquetaCumplimiento.colores`).
+Cumplimiento cumplimientoDetalle(PrestamoDetalle p) {
+  if (p.roboExtravio) return Cumplimiento.roboExtravio;
   if (p.devuelto) {
-    if (!conRetrasoDetalle(p)) return 'A tiempo';
-    return 'Retraso de ${_dias(diasRetrasoDetalle(p))}';
+    return conRetrasoDetalle(p) ? Cumplimiento.tarde : Cumplimiento.aTiempo;
   }
+  return switch (p.seguimiento) {
+    SeguimientoPrestamo.vencido => Cumplimiento.retrasado,
+    SeguimientoPrestamo.proximoAVencer => Cumplimiento.porVencer,
+    SeguimientoPrestamo.vigente => Cumplimiento.enPlazo,
+    _ => Cumplimiento.desconocido,
+  };
+}
 
-  switch (p.seguimiento) {
-    case SeguimientoPrestamo.vencido:
-      final dias = p.diasRetraso ?? 0;
-      return 'Retraso de ${_dias(dias)}';
-    case SeguimientoPrestamo.proximoAVencer:
-    case SeguimientoPrestamo.vigente:
-      final dias = p.diasRestantes ?? 0;
-      return 'Quedan ${_dias(dias)}';
-    case SeguimientoPrestamo.devuelto:
-      return 'A tiempo';
-    case SeguimientoPrestamo.roboExtravio:
+/// Texto de cumplimiento HU10 para el modal de detalle: `A tiempo`,
+/// `Retraso de X días` / `Retraso de X horas`, `Quedan X días`, `Vence hoy`,
+/// `Vence mañana` o `Robo o extravío`. [ahora] solo se usa en pruebas.
+String textoCumplimientoDetalle(PrestamoDetalle p, {DateTime? ahora}) {
+  switch (cumplimientoDetalle(p)) {
+    case Cumplimiento.roboExtravio:
       return 'Robo o extravío';
-    case SeguimientoPrestamo.desconocido:
+    case Cumplimiento.aTiempo:
+      return 'A tiempo';
+    case Cumplimiento.tarde:
+    case Cumplimiento.retrasado:
+      return _textoRetraso(p, ahora);
+    case Cumplimiento.porVencer:
+      return (p.diasRestantes ?? 0) <= 0 ? 'Vence hoy' : 'Vence mañana';
+    case Cumplimiento.enPlazo:
+      final dias = p.diasRestantes;
+      if (dias == null) return 'En plazo';
+      return dias == 1 ? 'Queda 1 día' : 'Quedan ${_dias(dias)}';
+    case Cumplimiento.desconocido:
       return '—';
   }
 }

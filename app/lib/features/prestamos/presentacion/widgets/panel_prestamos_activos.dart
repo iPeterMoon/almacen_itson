@@ -280,9 +280,9 @@ class _EquipoNoDevuelto extends StatelessWidget {
   }
 }
 
-/// Tarjeta de un préstamo próximo a vencer (azul) o vencido (amarilla), como en el
-/// panel: "activo · equipo", folio, solicitante, fecha prevista y "Se entrega hoy"/
-/// "Retraso de X días".
+/// Tarjeta de un préstamo próximo a vencer (amarilla) o vencido (roja), como en el
+/// Figma: "activo · equipo", folio, solicitante, fecha prevista y "Se entrega hoy"/
+/// "Retraso de X días". Al tocarla se abre el detalle del préstamo.
 class TarjetaNoDevuelto extends StatelessWidget {
   const TarjetaNoDevuelto({super.key, required this.prestamo});
 
@@ -290,66 +290,70 @@ class TarjetaNoDevuelto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Colores del panel: azul=a tiempo sin devolver, amarillo=vencido sin devolver.
     final vencido = prestamo.seguimiento == SeguimientoPrestamo.vencido;
-    final fondo = vencido ? Colores.avisoFondo : Colores.infoFondo;
-    final acento = vencido ? Colores.avisoTexto : Colores.primario;
-    return InkWell(
-      onTap: () => showPrestamoDetalleModalPorId(context, id: prestamo.id),
+    final fondo = vencido ? Colores.peligroFondo : Colores.avisoFondo;
+    final acento = vencido ? Colores.peligro : Colores.avisoTexto;
+    // El color va en el Material (no en un Container) para que se vea el efecto
+    // del InkWell al tocar la tarjeta.
+    return Material(
+      color: fondo,
       borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: fondo,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${prestamo.codigo} · ${prestamo.herramienta}',
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 15,
-                color: Colores.texto,
+      child: InkWell(
+        onTap: () => showPrestamoDetalleModalPorId(context, id: prestamo.id),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${prestamo.codigo} · ${prestamo.herramienta}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  color: Colores.texto,
+                ),
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'Préstamo ${prestamo.folio}',
-              style: const TextStyle(fontSize: 12.5, color: Colores.textoSuave),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              prestamo.custodio,
-              style: const TextStyle(color: Colores.texto),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    prestamo.fechaPrevista == null
-                        ? '—'
-                        : formatearHoraFecha(prestamo.fechaPrevista),
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: Colores.textoSuave,
+              const SizedBox(height: 2),
+              Text(
+                'Préstamo ${prestamo.folio}',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: Colores.textoSuave,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                prestamo.custodio,
+                style: const TextStyle(color: Colores.texto),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      prestamo.fechaPrevista == null
+                          ? '—'
+                          : formatearHoraFecha(prestamo.fechaPrevista),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Colores.textoSuave,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  textoPendiente(prestamo),
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: acento,
+                  const SizedBox(width: 8),
+                  Text(
+                    textoPendiente(prestamo),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: acento,
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

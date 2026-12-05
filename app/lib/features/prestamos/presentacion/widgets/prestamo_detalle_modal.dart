@@ -18,8 +18,9 @@ const _barrierColor = Color(0x66000000); // rgba(0,0,0,0.4)
 ///
 /// Soporta 4 estados (`[PrestamoDetalleEstado]`):
 /// `vencido`, `enPrestamo`, `aTiempo`, `roboExtravio`.
-/// Las etiquetas son HU10 de la app: `A tiempo`, `Quedan X días`, `Retraso de X días`,
-/// `Robo o extravío`. Si está cerrado muestra **condición de devolución** o
+/// Las etiquetas son HU10 de la app: `A tiempo`, `Quedan X días`, `Vence hoy`,
+/// `Retraso de X días` (o de X horas si fue el mismo día), `Robo o extravío`.
+/// Los colores son los del historial (`EtiquetaCumplimiento.colores`). Si está cerrado muestra **condición de devolución** o
 /// **declaración de robo/extravío**. Estilos de la app (`Colores`, Material 3); no web.
 ///
 /// `onRegisterReturn` -> flujo HU9 (`POST /prestamos/:id/devolucion`) si lo provee el padre.
@@ -43,10 +44,10 @@ class PrestamoDetalleModal extends StatelessWidget {
   /// Préstamo con su estado. (`loan`.)
   final PrestamoDetalle loan;
 
-  /// Registrar devolución (HU9). Null = botón deshabilitado.
+  /// Registrar devolución (HU9). Null = el botón se ve deshabilitado (préstamo abierto).
   final VoidCallback? onRegisterReturn;
 
-  /// Reportar robo/extravío. Null = botón deshabilitado; backend pendiente.
+  /// Reportar robo/extravío. Null = el botón se ve deshabilitado (préstamo abierto).
   final VoidCallback? onReportLost;
 
   /// Si false, no envuelve en `_ModalShell` (uso dentro de `_PrestamoDetalleModalPorId`).
@@ -155,12 +156,7 @@ class PrestamoDetalleModal extends StatelessWidget {
           if (estado == PrestamoDetalleEstado.aTiempo &&
               loan.devolucion != null) ...[
             const SizedBox(height: 8),
-            _CondicionDevolucionSeccion(
-              devolucion: loan.devolucion!,
-              // Mismo criterio que la píldora principal (`conRetrasoDetalle`):
-              // `CON_RETRASO` cuenta como retraso aunque los días calendario sean 0.
-              conRetraso: conRetrasoDetalle(loan),
-            ),
+            _CondicionDevolucionSeccion(loan: loan),
           ],
           if (estado == PrestamoDetalleEstado.roboExtravio) ...[
             const SizedBox(height: 8),
@@ -230,39 +226,17 @@ class _PildoraCumplimiento extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (fondo, texto, icono) = _colores(loan.estadoModal);
+    // Mismos colores que la píldora del historial: verde a tiempo, naranja tardío,
+    // azul en plazo, amarillo vence hoy/mañana, rojo vencido y gris robo/extravío.
+    final (fondo, texto) = EtiquetaCumplimiento.colores(
+      cumplimientoDetalle(loan),
+    );
     return PildoraEstado(
       texto: textoCumplimientoDetalle(loan),
       fondo: fondo,
       color: texto,
-      icono: icono,
     );
   }
-
-  // Colores del panel (HU10): verde=devuelto, azul=a tiempo sin devolver,
-  // amarillo=vencido sin devolver, rojo=robo/extravío.
-  (Color, Color, IconData?) _colores(PrestamoDetalleEstado e) => switch (e) {
-    PrestamoDetalleEstado.aTiempo => (
-      Colores.exitoFondo,
-      Colores.exitoOscuro,
-      Icons.check_circle_outline,
-    ),
-    PrestamoDetalleEstado.enPrestamo => (
-      Colores.infoFondo,
-      Colores.primario,
-      null,
-    ),
-    PrestamoDetalleEstado.vencido => (
-      Colores.avisoFondo,
-      Colores.avisoTexto,
-      Icons.warning_amber_rounded,
-    ),
-    PrestamoDetalleEstado.roboExtravio => (
-      Colores.peligroFondo,
-      Colores.peligro,
-      Icons.error_outline,
-    ),
-  };
 }
 
 /// Fila `label | valor`, fondo gris muy claro, 2 columnas iguales. Estilos de app.
@@ -309,20 +283,21 @@ class _Fila extends StatelessWidget {
 
 /// **Si ya se cerró (devuelto): condición de la devolución** (HU9 + HU10).
 class _CondicionDevolucionSeccion extends StatelessWidget {
-  const _CondicionDevolucionSeccion({
-    required this.devolucion,
-    required this.conRetraso,
-  });
+  const _CondicionDevolucionSeccion({required this.loan});
 
-  final DevolucionDetalle devolucion;
-
-  /// Igual que la píldora principal de cumplimiento (`conRetrasoDetalle`):
-  /// `CON_RETRASO` o días de retraso > 0.
-  final bool conRetraso;
+  /// Préstamo devuelto (trae `devolucion`).
+  final PrestamoDetalle loan;
 
   @override
   Widget build(BuildContext context) {
+    final devolucion = loan.devolucion!;
     final cond = devolucion.condicionTipo;
+    // `CON_RETRASO` cuenta como retraso aunque los días calendario sean 0: en ese
+    // caso el retraso se muestra en horas.
+    final conRetraso = conRetrasoDetalle(loan);
+    final (fondo, color) = EtiquetaCumplimiento.colores(
+      cumplimientoDetalle(loan),
+    );
     return TarjetaSeccion(
       titulo: 'Condición de la devolución',
       child: Column(
@@ -344,21 +319,19 @@ class _CondicionDevolucionSeccion extends StatelessWidget {
             valor: _fecha(devolucion.devueltoEn),
           ),
           _Fila(
-            label: devolucion.diasRetraso == 1
-                ? 'Día de retraso'
-                : 'Días de retraso',
-            valor: _diasTexto(devolucion.diasRetraso),
+            label: 'Retraso',
+            valor: conRetraso
+                ? (duracionRetrasoDetalle(loan) ?? 'Con retraso')
+                : 'Sin retraso',
           ),
-          // Estado de cumplimiento derivado (HU10), consistente con la píldora principal:
+          // Mismo texto y color que la píldora del encabezado: verde a tiempo,
+          // naranja tardío.
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: PildoraEstado(
-              texto: conRetraso
-                  ? 'Retraso de ${_diasTexto(devolucion.diasRetraso)}'
-                  : 'A tiempo',
-              // Devuelto = verde; robo/extravío = rojo; no se pinta una devolución como robo.
-              fondo: Colores.exitoFondo,
-              color: Colores.exitoOscuro,
+              texto: textoCumplimientoDetalle(loan),
+              fondo: fondo,
+              color: color,
             ),
           ),
         ],
@@ -381,10 +354,11 @@ class _RoboExtravioSeccion extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Gris, como en el historial.
           const PildoraEstado(
             texto: 'Robo o extravío',
-            fondo: Colores.peligroFondo,
-            color: Colores.peligro,
+            fondo: Colores.encabezadoTabla,
+            color: Colores.textoEtiqueta,
           ),
           const SizedBox(height: 8),
           _Fila(label: 'Folio', valor: _o(r?.folio ?? '')),
@@ -473,53 +447,22 @@ class _Botones extends StatelessWidget {
       );
     }
 
-    final registrar = FilledButton(
-      style: primario,
-      onPressed: onRegisterReturn,
-      child: const Text('Registrar devolución'),
+    // Abierto (en plazo, por vencer o vencido), como en el prototipo:
+    // Cerrar · Registrar devolución · Robo / Extravío. Si quien abre el modal todavía
+    // no conecta la acción, el botón se ve deshabilitado y lo explica al mantenerlo
+    // presionado o pasar el cursor.
+    final robo = TextButton.styleFrom(
+      backgroundColor: Colores.peligroFondo,
+      foregroundColor: Colores.peligro,
+      disabledBackgroundColor: Colores.peligroFondo.withValues(alpha: 0.5),
+      minimumSize: const Size(0, 42),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
     );
-
-    if (estado == PrestamoDetalleEstado.vencido) {
-      return Row(
-        children: [
-          Expanded(
-            child: OutlinedButton(
-              style: secundario,
-              onPressed: onClose,
-              child: const Text('Cancelar'),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(child: registrar),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextButton(
-              onPressed: onReportLost,
-              style: TextButton.styleFrom(
-                backgroundColor: Colores.peligroFondo,
-                foregroundColor: Colores.peligro,
-                minimumSize: const Size(0, 42),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                textStyle: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              child: const Text('Robo o extravío'),
-            ),
-          ),
-        ],
-      );
-    }
-
-    // enPrestamo
     return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 220, minWidth: 160),
+        Expanded(
+          flex: 2,
           child: OutlinedButton(
             style: secundario,
             onPressed: onClose,
@@ -527,26 +470,56 @@ class _Botones extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 220, minWidth: 160),
-          child: registrar,
+        Expanded(
+          flex: 4,
+          child: _ConExplicacion(
+            disponible: onRegisterReturn != null,
+            child: FilledButton(
+              style: primario,
+              onPressed: onRegisterReturn,
+              child: const Text('Registrar devolución'),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          flex: 4,
+          child: _ConExplicacion(
+            disponible: onReportLost != null,
+            child: TextButton(
+              style: robo,
+              onPressed: onReportLost,
+              child: const Text('Robo / Extravío'),
+            ),
+          ),
         ),
       ],
     );
   }
 }
 
+/// Envuelve un botón de acción: si la acción aún no está conectada (botón
+/// deshabilitado), muestra "Disponible próximamente" al pasar el cursor o
+/// mantenerlo presionado.
+class _ConExplicacion extends StatelessWidget {
+  const _ConExplicacion({required this.disponible, required this.child});
+
+  final bool disponible;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => disponible
+      ? child
+      : Tooltip(message: 'Disponible próximamente', child: child);
+}
+
 // --- helpers ---
 
 String _o(String s) => s.trim().isEmpty ? '—' : s;
 
-String _solicitante(PrestamoDetalle p) {
-  final nombre = p.solicitante.nombre.trim().isEmpty
-      ? '—'
-      : p.solicitante.nombre;
-  final id = p.solicitante.trabajadorId;
-  return id == null ? nombre : '$nombre ($id)';
-}
+// Solo el nombre: el id del trabajador es un dato interno, no se muestra.
+String _solicitante(PrestamoDetalle p) =>
+    p.solicitante.nombre.trim().isEmpty ? '—' : p.solicitante.nombre;
 
 String _fecha(String? iso) {
   if (iso == null || iso.trim().isEmpty) return '—';

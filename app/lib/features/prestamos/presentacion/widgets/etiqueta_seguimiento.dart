@@ -3,28 +3,27 @@ import 'package:flutter/material.dart';
 import '../../../../core/tema/tema.dart';
 import '../../datos/prestamo.dart';
 
-/// Indicador de estado (HU10), como en el panel: azul para préstamo a tiempo sin
-/// devolver, amarillo para `VENCIDO`, verde para devuelto y rojo para robo/extravío.
-/// Además del color lleva un icono, para que el estado no dependa solo del color.
+/// Indicador de estado de un préstamo (HU10): azul para "Quedan X días" (igual que en
+/// el historial), amarillo para el próximo a vencer, rojo para el vencido, verde para
+/// el devuelto y gris para robo/extravío. Además del color lleva un icono,
+/// para que el estado no dependa solo del color.
 class EtiquetaSeguimiento extends StatelessWidget {
   const EtiquetaSeguimiento({super.key, required this.prestamo});
 
   final PrestamoResumen prestamo;
 
-  // Colores del panel (HU10): azul=a tiempo sin devolver, amarillo=vencido,
-  // verde=devuelto, rojo=robo/extravío.
   static (Color fondo, Color texto, IconData? icono) colores(
     SeguimientoPrestamo s,
   ) => switch (s) {
     SeguimientoPrestamo.vigente => (Colores.infoFondo, Colores.primario, null),
     SeguimientoPrestamo.proximoAVencer => (
-      Colores.infoFondo,
-      Colores.primario,
+      Colores.avisoFondo,
+      Colores.avisoTexto,
       Icons.schedule,
     ),
     SeguimientoPrestamo.vencido => (
-      Colores.avisoFondo,
-      Colores.avisoTexto,
+      Colores.peligroFondo,
+      Colores.peligro,
       Icons.warning_amber_rounded,
     ),
     SeguimientoPrestamo.devuelto => (
@@ -33,9 +32,9 @@ class EtiquetaSeguimiento extends StatelessWidget {
       Icons.check_circle_outline,
     ),
     SeguimientoPrestamo.roboExtravio => (
-      Colores.peligroFondo,
-      Colores.peligro,
-      Icons.error_outline,
+      Colores.encabezadoTabla,
+      Colores.textoEtiqueta,
+      Icons.report_outlined,
     ),
     SeguimientoPrestamo.desconocido => (
       Colores.encabezadoTabla,
@@ -56,24 +55,26 @@ class EtiquetaSeguimiento extends StatelessWidget {
   }
 }
 
-/// Píldora "Estado" del historial, corta para no amontonar la tabla. Texto HU10
-/// independiente del color. Colores: verde=devuelto, azul=a tiempo sin devolver,
-/// amarillo=vencido sin devolver, rojo=robo/extravío.
+/// Píldora "Estado" del historial, corta para no amontonar la tabla: "A tiempo"
+/// (verde), "Tardío" (naranja), "Quedan 3 días" (azul), "Vence hoy" / "Vence mañana"
+/// (amarillo), "Vencido" (rojo) o "Robo/extravío" (gris). Cada estado tiene un texto
+/// distinto, así que no depende solo del color. El modal de detalle usa los mismos
+/// colores.
 class EtiquetaCumplimiento extends StatelessWidget {
   const EtiquetaCumplimiento({super.key, required this.prestamo});
 
   final PrestamoResumen prestamo;
 
-  // verde=devuelto, azul=a tiempo, amarillo=vencido sin devolver, rojo=robo/extravío.
   static (Color fondo, Color texto) colores(Cumplimiento c) => switch (c) {
     Cumplimiento.aTiempo => (Colores.exitoFondo, Colores.exitoOscuro),
-    // Devuelto con retraso sigue siendo devuelto: verde (el texto dice "Tardío").
-    Cumplimiento.tarde => (Colores.exitoFondo, Colores.exitoOscuro),
+    Cumplimiento.tarde => (Colores.tardeFondo, Colores.tardeTexto),
     Cumplimiento.enPlazo => (Colores.infoFondo, Colores.primario),
-    // Próximo a vencer pero NO vencido: azul; vencido sin devolver: amarillo.
-    Cumplimiento.porVencer => (Colores.infoFondo, Colores.primario),
-    Cumplimiento.retrasado => (Colores.avisoFondo, Colores.avisoTexto),
-    Cumplimiento.roboExtravio => (Colores.peligroFondo, Colores.peligro),
+    Cumplimiento.porVencer => (Colores.avisoFondo, Colores.avisoTexto),
+    Cumplimiento.retrasado => (Colores.peligroFondo, Colores.peligro),
+    Cumplimiento.roboExtravio => (
+      Colores.encabezadoTabla,
+      Colores.textoEtiqueta,
+    ),
     Cumplimiento.desconocido => (
       Colores.encabezadoTabla,
       Colores.textoEtiqueta,

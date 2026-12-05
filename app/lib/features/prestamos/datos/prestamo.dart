@@ -180,11 +180,10 @@ String _dias(int n) => n == 1 ? '1 día' : '$n días';
 String textoSeguimiento(PrestamoResumen p) {
   switch (p.seguimiento) {
     case SeguimientoPrestamo.vigente:
+      // Solo los días que le quedan (píldora azul de la tabla de préstamos activos).
       final dias = p.diasRestantes;
-      if (dias == null) return 'Activo';
-      return dias == 1
-          ? 'Activo · Queda 1 día'
-          : 'Activo · Quedan ${_dias(dias)}';
+      if (dias == null) return 'En plazo';
+      return dias == 1 ? 'Queda 1 día' : 'Quedan ${_dias(dias)}';
     case SeguimientoPrestamo.proximoAVencer:
       final dias = p.diasRestantes;
       if (dias == null) return 'Próximo a vencer';
@@ -259,18 +258,29 @@ String textoCumplimiento(PrestamoResumen p) {
 }
 
 /// Texto de una tarjeta de "Equipo no devuelto" (Figma): "Se entrega hoy",
-/// "Se entrega mañana" o "Retraso de X días". Vacío en los demás estados.
-String textoPendiente(PrestamoResumen p) {
+/// "Se entrega mañana", "Retraso de X días" o, si venció hoy mismo,
+/// "Retraso de X horas". Vacío en los demás estados. [ahora] solo se usa en pruebas.
+String textoPendiente(PrestamoResumen p, {DateTime? ahora}) {
   switch (p.seguimiento) {
     case SeguimientoPrestamo.proximoAVencer:
       final dias = p.diasRestantes ?? 0;
       return dias <= 0 ? 'Se entrega hoy' : 'Se entrega mañana';
     case SeguimientoPrestamo.vencido:
       final dias = p.diasRetraso;
-      return dias == null || dias <= 0
-          ? 'Vencido'
-          : 'Retraso de ${_dias(dias)}';
+      if (dias != null && dias > 0) return 'Retraso de ${_dias(dias)}';
+      // Vencido el mismo día, pasada la hora: el servidor manda 0 días de retraso,
+      // así que se muestran las horas que lleva vencido.
+      final prevista = DateTime.tryParse(p.fechaPrevista ?? '');
+      if (prevista == null) return 'Vencido';
+      return 'Retraso de ${textoHoras((ahora ?? DateTime.now()).difference(prevista))}';
     default:
       return '';
   }
+}
+
+/// Duración de un retraso menor a un día: "3 horas", "1 hora" o "menos de 1 hora".
+String textoHoras(Duration retraso) {
+  final horas = retraso.inHours;
+  if (horas < 1) return 'menos de 1 hora';
+  return horas == 1 ? '1 hora' : '$horas horas';
 }

@@ -19,23 +19,71 @@ PrestamoResumen _prestamo(
 );
 
 void main() {
+  group('textoPendiente (tarjetas de "Equipo no devuelto")', () {
+    // Vencía el 20/10/2026 a las 15:57 UTC.
+    PrestamoResumen vencido(int? diasRetraso) => PrestamoResumen(
+      id: 1,
+      folio: 'PRE-2026-0001',
+      custodio: 'Juan Soto',
+      herramienta: 'Taladro',
+      codigo: '748025',
+      fechaPrevista: '2026-10-20T15:57:00Z',
+      seguimiento: SeguimientoPrestamo.vencido,
+      diasRetraso: diasRetraso,
+    );
+
+    test('con días de retraso: "Retraso de X días"', () {
+      expect(textoPendiente(vencido(2)), 'Retraso de 2 días');
+      expect(textoPendiente(vencido(1)), 'Retraso de 1 día');
+    });
+
+    test('vencido hoy mismo: las horas de retraso en lugar de "Vencido"', () {
+      expect(
+        textoPendiente(vencido(0), ahora: DateTime.utc(2026, 10, 20, 20, 30)),
+        'Retraso de 4 horas',
+      );
+      expect(
+        textoPendiente(vencido(0), ahora: DateTime.utc(2026, 10, 20, 17, 0)),
+        'Retraso de 1 hora',
+      );
+      expect(
+        textoPendiente(vencido(0), ahora: DateTime.utc(2026, 10, 20, 16, 10)),
+        'Retraso de menos de 1 hora',
+      );
+    });
+
+    test('próximo a vencer: se entrega hoy o mañana', () {
+      PrestamoResumen proximo(int dias) => PrestamoResumen(
+        id: 2,
+        folio: 'PRE-2026-0002',
+        custodio: 'Juan Soto',
+        herramienta: 'Taladro',
+        codigo: '748026',
+        seguimiento: SeguimientoPrestamo.proximoAVencer,
+        diasRestantes: dias,
+      );
+      expect(textoPendiente(proximo(0)), 'Se entrega hoy');
+      expect(textoPendiente(proximo(1)), 'Se entrega mañana');
+    });
+  });
+
   group('textoSeguimiento (indicador de HU10 E1-E3)', () {
-    test('vigente: "Activo · Quedan X días"', () {
+    test('vigente: solo los días que quedan, sin "Activo"', () {
       expect(
         textoSeguimiento(
           _prestamo(SeguimientoPrestamo.vigente, diasRestantes: 3),
         ),
-        'Activo · Quedan 3 días',
+        'Quedan 3 días',
       );
       expect(
         textoSeguimiento(
           _prestamo(SeguimientoPrestamo.vigente, diasRestantes: 1),
         ),
-        'Activo · Queda 1 día',
+        'Queda 1 día',
       );
       expect(
         textoSeguimiento(_prestamo(SeguimientoPrestamo.vigente)),
-        'Activo',
+        'En plazo',
       );
     });
 
