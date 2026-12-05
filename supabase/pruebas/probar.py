@@ -659,6 +659,13 @@ caso("HU9 E3", "El retraso guardado es el de la devolución", CEN,
      f"select 'retraso='||dias_retraso from devoluciones where prestamo_id = {PR402}", contiene="retraso=1")
 
 # E4: robo o extravío.
+# Límite de la declaración (AI-99): el servidor valida 255, igual que este CHECK.
+caso("HU9 E4", "Declaración de 256 caracteres: la rechaza el CHECK de 255", CEN,
+     f"select reportar_robo_extravio({PR403}, repeat('a', 256))",
+     espera="reportes_robo_extravio_declaracion_ck")
+caso("HU9 E4", "El rechazo no cierra el préstamo ni genera reporte", CEN,
+     f"select estado||'|'||(select count(*) from reportes_robo_extravio where prestamo_id = {PR403}) "
+     f"from prestamos where id = {PR403}", contiene="ACTIVO|0")
 caso("HU9 E4", "Robo con declaración: folio ROB", CEN,
      f"select left(reportar_robo_extravio({PR403}, '  Se la llevaron del taller  '), 4)", contiene="ROB-")
 caso("HU9 E4", "Conserva la declaración, la fecha del reporte y quién lo registró", CEN,
