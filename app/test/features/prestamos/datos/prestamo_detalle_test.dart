@@ -135,6 +135,45 @@ void main() {
       expect(textoCumplimientoDetalle(_base(seguimiento: SeguimientoPrestamo.vencido, cumplimiento: 'VENCIDO', diasRetraso: 3)), 'Retraso de 3 días');
       expect(textoCumplimientoDetalle(_base(seguimiento: SeguimientoPrestamo.vencido, cumplimiento: 'VENCIDO', diasRetraso: 1)), 'Retraso de 1 día');
     });
+
+    // Punto 2: próximo a vencer con 0 días (vence hoy) -> sigue siendo `Quedan X días`.
+    test('Quedan 0 días cuando vence hoy', () {
+      expect(
+        textoCumplimientoDetalle(_base(
+          seguimiento: SeguimientoPrestamo.proximoAVencer,
+          cumplimiento: 'PROXIMO_A_VENCER',
+          diasRestantes: 0,
+        )),
+        'Quedan 0 días',
+      );
+    });
+
+    // Punto 3: vencido pero 0 días calendario (pasada la hora, mismo día) -> `Retraso de X días`.
+    test('Retraso de 0 días en vencido con 0 días calendario', () {
+      expect(
+        textoCumplimientoDetalle(_base(
+          seguimiento: SeguimientoPrestamo.vencido,
+          cumplimiento: 'VENCIDO',
+          diasRetraso: 0,
+        )),
+        'Retraso de 0 días',
+      );
+    });
+
+    // Punto 4: `CON_RETRASO` con 0 días (mismo día, después de la hora) sigue siendo retraso.
+    test('CON_RETRASO con 0 días -> Retraso de 0 días', () {
+      final p = _base(
+        estado: 'DEVUELTO',
+        seguimiento: SeguimientoPrestamo.devuelto,
+        cumplimiento: 'CON_RETRASO',
+        diasRetraso: 0,
+        devolucion: const DevolucionDetalle(
+          folio: 'DEV-1', devueltoEn: '', condicion: 'BUEN_ESTADO', diasRetraso: 0,
+        ),
+      );
+      expect(conRetrasoDetalle(p), isTrue);
+      expect(textoCumplimientoDetalle(p), 'Retraso de 0 días');
+    });
   });
 
   test('CondicionDevolucion BUEN_ESTADO/DANADO', () {

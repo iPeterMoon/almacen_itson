@@ -159,4 +159,29 @@ void main() {
     await tester.pump();
     expect(cerrado, 2);
   });
+
+  testWidgets('punto 4: CON_RETRASO con 0 días -> Retraso de 0 días en ambas píldoras', (tester) async {
+    await pump(tester, PrestamoDetalleModal(
+      isOpen: true,
+      onClose: () {},
+      loan: loan(
+        estado: 'DEVUELTO',
+        seguimiento: SeguimientoPrestamo.devuelto,
+        cumplimiento: 'CON_RETRASO',
+        diasRestantes: null,
+        diasRetraso: 0,
+        devolucion: const DevolucionDetalle(
+          folio: 'DEV-2026-0010',
+          devueltoEn: '2026-11-23T17:00:00.000Z',
+          condicion: 'BUEN_ESTADO',
+          diasRetraso: 0,
+        ),
+      ),
+    ));
+
+    // Píldora principal + fila "Estado de cumplimiento" + píldora de
+    // "Condición de la devolución" coinciden.
+    expect(find.text('Retraso de 0 días'), findsNWidgets(3));
+    expect(find.text('A tiempo'), findsNothing);
+  });
 }

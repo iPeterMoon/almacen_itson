@@ -235,7 +235,18 @@ class PrestamoDetalle {
       );
 }
 
+// HU10 `X días`, con singular `1 día` (`Quedan 1 día`, `Retraso de 1 día`).
 String _dias(int n) => n == 1 ? '1 día' : '$n días';
+
+/// Días de retraso de un préstamo ya devuelto (calendario Hermosillo, lo calcula el
+/// servidor): `devolucion.diasRetraso` manda; si no hay devolución, `diasRetraso`.
+int diasRetrasoDetalle(PrestamoDetalle p) =>
+    p.devolucion?.diasRetraso ?? p.diasRetraso ?? 0;
+
+/// Devuelto con retraso: el servidor lo marca `CON_RETRASO`, o hay días de retraso > 0.
+/// `CON_RETRASO` con 0 días (mismo día, después de la hora) también es retraso.
+bool conRetrasoDetalle(PrestamoDetalle p) =>
+    p.cumplimiento == 'CON_RETRASO' || diasRetrasoDetalle(p) > 0;
 
 /// Texto de cumplimiento HU10 para el modal de detalle.
 /// Exactamente `A tiempo`, `Quedan X días`, `Retraso de X días` (+ `Robo o extravío`).
@@ -243,12 +254,8 @@ String textoCumplimientoDetalle(PrestamoDetalle p) {
   if (p.roboExtravio) return 'Robo o extravío';
 
   if (p.devuelto) {
-    final conRetraso =
-        p.cumplimiento == 'CON_RETRASO' ||
-        (p.devolucion?.diasRetraso ?? p.diasRetraso ?? 0) > 0;
-    if (!conRetraso) return 'A tiempo';
-    final dias = p.devolucion?.diasRetraso ?? p.diasRetraso ?? 0;
-    return 'Retraso de ${_dias(dias)}';
+    if (!conRetrasoDetalle(p)) return 'A tiempo';
+    return 'Retraso de ${_dias(diasRetrasoDetalle(p))}';
   }
 
   switch (p.seguimiento) {

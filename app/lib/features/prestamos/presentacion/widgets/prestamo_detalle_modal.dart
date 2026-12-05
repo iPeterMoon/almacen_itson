@@ -155,7 +155,12 @@ class PrestamoDetalleModal extends StatelessWidget {
           if (estado == PrestamoDetalleEstado.aTiempo &&
               loan.devolucion != null) ...[
             const SizedBox(height: 8),
-            _CondicionDevolucionSeccion(devolucion: loan.devolucion!),
+            _CondicionDevolucionSeccion(
+              devolucion: loan.devolucion!,
+              // Mismo criterio que la píldora principal (`conRetrasoDetalle`):
+              // `CON_RETRASO` cuenta como retraso aunque los días calendario sean 0.
+              conRetraso: conRetrasoDetalle(loan),
+            ),
           ],
           if (estado == PrestamoDetalleEstado.roboExtravio) ...[
             const SizedBox(height: 8),
@@ -304,9 +309,16 @@ class _Fila extends StatelessWidget {
 
 /// **Si ya se cerró (devuelto): condición de la devolución** (HU9 + HU10).
 class _CondicionDevolucionSeccion extends StatelessWidget {
-  const _CondicionDevolucionSeccion({required this.devolucion});
+  const _CondicionDevolucionSeccion({
+    required this.devolucion,
+    required this.conRetraso,
+  });
 
   final DevolucionDetalle devolucion;
+
+  /// Igual que la píldora principal de cumplimiento (`conRetrasoDetalle`):
+  /// `CON_RETRASO` o días de retraso > 0.
+  final bool conRetraso;
 
   @override
   Widget build(BuildContext context) {
@@ -337,11 +349,11 @@ class _CondicionDevolucionSeccion extends StatelessWidget {
                 : 'Días de retraso',
             valor: _diasTexto(devolucion.diasRetraso),
           ),
-          // Estado de cumplimiento derivado (HU10):
+          // Estado de cumplimiento derivado (HU10), consistente con la píldora principal:
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: PildoraEstado(
-              texto: devolucion.diasRetraso > 0
+              texto: conRetraso
                   ? 'Retraso de ${_diasTexto(devolucion.diasRetraso)}'
                   : 'A tiempo',
               // Devuelto = verde; robo/extravío = rojo; no se pinta una devolución como robo.
@@ -542,6 +554,7 @@ String _fecha(String? iso) {
   return texto.trim().isEmpty ? '—' : texto;
 }
 
+// HU10 `X días`, con singular `1 día` (`Retraso de 1 día`, `Días de retraso: 1 día`).
 String _diasTexto(int n) => n == 1 ? '1 día' : '$n días';
 
 /// Abre el modal con un préstamo ya cargado.
