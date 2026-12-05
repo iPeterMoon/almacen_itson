@@ -5,6 +5,11 @@ import { SupabaseService } from '../../supabase/supabase.service';
 import { CacheActivosService } from './cache-activos.service';
 import { ReportarRoboExtravioDto } from './dto/reportar-robo-extravio.dto';
 
+// Un solo mensaje para el 404, venga de la consulta previa o de la RPC.
+function prestamoNoExiste(prestamoId: number) {
+  return new ErrorNegocio('PRESTAMO_NO_EXISTE', `El préstamo ${prestamoId} no existe.`);
+}
+
 export interface ResultadoRoboExtravio {
   folio: string;
 }
@@ -37,16 +42,20 @@ export class RoboExtravioService {
       .eq('prestamo_id', prestamoId)
       .maybeSingle();
     if (error) throw parsearErrorBase(error.message) ?? new Error(error.message);
-    if (!data) {
-      throw new ErrorNegocio('PRESTAMO_NO_EXISTE', `El préstamo ${prestamoId} no existe.`);
-    }
+    if (!data) throw prestamoNoExiste(prestamoId);
     const campusId = Number((data as { campus_id: number }).campus_id);
 
     const { data: folio, error: errorRpc } = await cliente.rpc('reportar_robo_extravio', {
       p_prestamo_id: prestamoId,
       p_declaracion: dto.declaracion,
     });
-    if (errorRpc) throw parsearErrorBase(errorRpc.message) ?? new Error(errorRpc.message);
+    if (errorRpc) {
+      const errorBase = parsearErrorBase(errorRpc.message);
+      // Si el préstamo deja de ser visible entre la consulta y la RPC, la RPC responde
+      // "El préstamo no existe." sin el id: se usa el mismo mensaje de la consulta.
+      if (errorBase?.codigo === 'PRESTAMO_NO_EXISTE') throw prestamoNoExiste(prestamoId);
+      throw errorBase ?? new Error(errorRpc.message);
+    }
     if (typeof folio !== 'string' || folio === '') {
       throw new Error('La base no devolvió el folio del reporte.');
     }

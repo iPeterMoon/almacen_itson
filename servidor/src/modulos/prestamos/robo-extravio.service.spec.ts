@@ -116,6 +116,20 @@ describe('RoboExtravioService', () => {
     },
   );
 
+  it('responde el mismo mensaje con id si la RPC dice que el préstamo no existe', async () => {
+    // El préstamo dejó de ser visible entre la consulta y la RPC.
+    const { servicio, cacheActivos } = crear({
+      rpc: { data: null, error: { message: 'PRESTAMO_NO_EXISTE: El préstamo no existe.' } },
+    });
+
+    await expect(servicio.reportar(USUARIO, 40, DTO)).rejects.toMatchObject({
+      codigo: 'PRESTAMO_NO_EXISTE',
+      message: 'El préstamo 40 no existe.',
+      estadoHttp: 404,
+    });
+    expect(cacheActivos.invalidarCampus).not.toHaveBeenCalled();
+  });
+
   it('propaga un error de la RPC que no es de negocio', async () => {
     const { servicio, cacheActivos } = crear({
       rpc: { data: null, error: { message: 'permission denied for function' } },
