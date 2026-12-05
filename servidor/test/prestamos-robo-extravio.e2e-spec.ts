@@ -81,13 +81,27 @@ describe('Robo o extravío de préstamos (e2e)', () => {
     });
   });
 
+  // Borde del CHECK reportes_robo_extravio_declaracion_ck de la base (255).
+  it('acepta una declaración de 255 caracteres', async () => {
+    await http()
+      .post(RUTA)
+      .set(autenticado())
+      .send({ declaracion: 'a'.repeat(255) })
+      .expect(201);
+
+    expect(base.rpc).toHaveBeenCalledWith(
+      'reportar_robo_extravio',
+      expect.objectContaining({ p_declaracion: 'a'.repeat(255) }),
+    );
+  });
+
   it('responde 400 si la declaración falta, está vacía o es muy larga, sin llamar a la base', async () => {
     const casos = [
       {},
       { declaracion: '' },
       { declaracion: '   ' },
       { declaracion: 12 },
-      { declaracion: 'a'.repeat(1001) },
+      { declaracion: 'a'.repeat(256) },
       { ...CUERPO, folio: 'ROB-1' },
     ];
 

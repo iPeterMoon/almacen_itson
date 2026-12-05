@@ -1,14 +1,19 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { ValidateBy, type ValidationArguments } from 'class-validator';
-import { LARGO_DECLARACION } from '../../../comun/dto/limites';
+import { LARGO_COMENTARIO } from '../../../comun/dto/limites';
+
+// Mismo límite que el CHECK reportes_robo_extravio_declaracion_ck (migración
+// 20261118000016_limites_texto): si el DTO dejara pasar más, la RPC rompería el
+// CHECK y la API respondería 500 en lugar de 400.
+const LARGO_DECLARACION = LARGO_COMENTARIO;
 
 const FALTA_DECLARACION = 'Captura la declaración del trabajador.';
 const DECLARACION_LARGA = `La declaración no puede pasar de ${LARGO_DECLARACION} caracteres.`;
 
 // Una sola regla con un solo mensaje. Con IsString, IsNotEmpty y MaxLength por
 // separado, una declaración ausente respondía tres mensajes, uno de ellos "no puede
-// pasar de 1000 caracteres", que confunde.
+// pasar de 255 caracteres", que confunde.
 function DeclaracionValida() {
   return ValidateBy({
     name: 'declaracionValida',

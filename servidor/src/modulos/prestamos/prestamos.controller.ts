@@ -25,7 +25,7 @@ import {
 import type { Response } from 'express';
 import { Roles } from '../../comun/decoradores/roles.decorator';
 import { UsuarioActual } from '../../comun/decoradores/usuario-actual.decorator';
-import { LARGO_DECLARACION } from '../../comun/dto/limites';
+import { LARGO_COMENTARIO } from '../../comun/dto/limites';
 import { fechaHoraHermosillo, TIPO_CONTENIDO_XLSX } from '../../comun/excel/libro-excel';
 import { Rol } from '../../comun/tipos/usuario-autenticado';
 import type { UsuarioAutenticado } from '../../comun/tipos/usuario-autenticado';
@@ -376,7 +376,7 @@ export class PrestamosController {
     summary: 'Reporta el robo o extravío de un préstamo con la declaración del trabajador (HU9)',
     description:
       'Recibe la declaración del trabajador (obligatoria, sin mínimo y de hasta ' +
-      `${LARGO_DECLARACION} caracteres; se quitan los espacios de las orillas) y llama a ` +
+      `${LARGO_COMENTARIO} caracteres; se quitan los espacios de las orillas) y llama a ` +
       'reportar_robo_extravio. La RPC guarda la declaración, genera el folio ROB-AAAA-NNNN, ' +
       'cierra el préstamo como ROBO_EXTRAVIO y deja el activo en ROBO_EXTRAVIO con su ' +
       'historial. Después se descarta la búsqueda cacheada de activos del campus.',

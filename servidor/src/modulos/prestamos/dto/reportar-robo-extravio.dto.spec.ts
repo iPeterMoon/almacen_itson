@@ -43,9 +43,9 @@ describe('ReportarRoboExtravioDto', () => {
   });
 
   it('responde un solo mensaje cuando pasa del límite', async () => {
-    const { errores } = await validar({ declaracion: 'a'.repeat(1001) });
+    const { errores } = await validar({ declaracion: 'a'.repeat(256) });
     expect(Object.values(errores[0].constraints ?? {})).toEqual([
-      'La declaración no puede pasar de 1000 caracteres.',
+      'La declaración no puede pasar de 255 caracteres.',
     ]);
   });
 
@@ -54,13 +54,14 @@ describe('ReportarRoboExtravioDto', () => {
     expect(await propiedades({ declaracion: ['Se perdió'] })).toEqual(['declaracion']);
   });
 
-  it('acepta hasta 1000 caracteres y rechaza más', async () => {
-    expect(await propiedades({ declaracion: 'a'.repeat(1000) })).toEqual([]);
-    expect(await propiedades({ declaracion: 'a'.repeat(1001) })).toEqual(['declaracion']);
+  // Mismo borde que el CHECK de la base (255).
+  it('acepta hasta 255 caracteres y rechaza más', async () => {
+    expect(await propiedades({ declaracion: 'a'.repeat(255) })).toEqual([]);
+    expect(await propiedades({ declaracion: 'a'.repeat(256) })).toEqual(['declaracion']);
   });
 
   it('mide el límite sin contar los espacios de las orillas', async () => {
-    expect(await propiedades({ declaracion: `  ${'a'.repeat(1000)}  ` })).toEqual([]);
+    expect(await propiedades({ declaracion: `  ${'a'.repeat(255)}  ` })).toEqual([]);
   });
 
   it('rechaza campos que el DTO no declara', async () => {
