@@ -12,6 +12,7 @@ import '../../../ventanilla/datos/boletas_repositorio.dart'
 import '../../datos/prestamo.dart';
 import '../panel_prestamos_controlador.dart';
 import 'etiqueta_seguimiento.dart';
+import 'prestamo_detalle_modal.dart';
 
 /// Pestaña "Préstamos activos" (Figma): buscador, tabla de préstamos activos con
 /// "Activo · Quedan X días" y "Equipo no devuelto" con los próximos a vencer y los
@@ -190,10 +191,12 @@ class _Tabla extends ConsumerWidget {
     }
     return Column(
       children: [
-        // SUPUESTO: tocar un préstamo para ver su detalle es otro ticket (HU10 E6).
+        // HU10: tocar un préstamo abre el modal de detalle.
         TablaDatos(
           encabezados: PanelPrestamosActivos.encabezados,
           flex: const [3, 2, 3, 3, 3, 4],
+          onTap: (fila) =>
+              showPrestamoDetalleModalPorId(context, id: pagina.items[fila].id),
           celda: (fila, columna) => columna == 5
               ? EtiquetaSeguimiento(prestamo: pagina.items[fila])
               : null,
@@ -278,8 +281,8 @@ class _EquipoNoDevuelto extends StatelessWidget {
 }
 
 /// Tarjeta de un préstamo próximo a vencer (amarilla) o vencido (roja), como en el
-/// Figma: "activo · equipo", el folio del préstamo, el solicitante, la fecha prevista de devolución y
-/// "Se entrega hoy" o "Retraso de X días".
+/// Figma: "activo · equipo", folio, solicitante, fecha prevista y "Se entrega hoy"/
+/// "Retraso de X días". Al tocarla se abre el detalle del préstamo.
 class TarjetaNoDevuelto extends StatelessWidget {
   const TarjetaNoDevuelto({super.key, required this.prestamo});
 
@@ -290,56 +293,68 @@ class TarjetaNoDevuelto extends StatelessWidget {
     final vencido = prestamo.seguimiento == SeguimientoPrestamo.vencido;
     final fondo = vencido ? Colores.peligroFondo : Colores.avisoFondo;
     final acento = vencido ? Colores.peligro : Colores.avisoTexto;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: fondo,
+    // El color va en el Material (no en un Container) para que se vea el efecto
+    // del InkWell al tocar la tarjeta.
+    return Material(
+      color: fondo,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: () => showPrestamoDetalleModalPorId(context, id: prestamo.id),
         borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${prestamo.codigo} · ${prestamo.herramienta}',
-            style: const TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 15,
-              color: Colores.texto,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Préstamo ${prestamo.folio}',
-            style: const TextStyle(fontSize: 12.5, color: Colores.textoSuave),
-          ),
-          const SizedBox(height: 6),
-          Text(prestamo.custodio, style: const TextStyle(color: Colores.texto)),
-          const SizedBox(height: 6),
-          Row(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  prestamo.fechaPrevista == null
-                      ? '—'
-                      : formatearHoraFecha(prestamo.fechaPrevista),
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: Colores.textoSuave,
-                  ),
+              Text(
+                '${prestamo.codigo} · ${prestamo.herramienta}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  color: Colores.texto,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(height: 2),
               Text(
-                textoPendiente(prestamo),
-                style: TextStyle(
+                'Préstamo ${prestamo.folio}',
+                style: const TextStyle(
                   fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: acento,
+                  color: Colores.textoSuave,
                 ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                prestamo.custodio,
+                style: const TextStyle(color: Colores.texto),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      prestamo.fechaPrevista == null
+                          ? '—'
+                          : formatearHoraFecha(prestamo.fechaPrevista),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Colores.textoSuave,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    textoPendiente(prestamo),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: acento,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }

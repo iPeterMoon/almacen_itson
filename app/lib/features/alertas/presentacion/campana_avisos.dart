@@ -3,16 +3,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errores/error_negocio.dart';
 import '../../../core/tema/tema.dart';
+import '../../prestamos/presentacion/widgets/prestamo_detalle_modal.dart';
 import '../datos/notificacion.dart';
 import 'notificaciones_controlador.dart';
 
 /// Abre el detalle de un préstamo desde un aviso.
 typedef AbrirDetallePrestamo = void Function(BuildContext context, int prestamoId);
 
-/// Pendiente AI-117: cuando exista la pantalla de detalle del préstamo, este
-/// proveedor debe devolver la función que navega a ella. Mientras sea null, tocar
-/// un aviso solo lo marca como leído.
-final proveedorAbrirDetallePrestamo = Provider<AbrirDetallePrestamo?>((ref) => null);
+/// Abre el detalle de un préstamo desde un aviso (HU10).
+/// Por defecto abre el modal reutilizable `PrestamoDetalleModal` por id
+/// (`GET /prestamos/:id`). Sigue siendo sobreescribible (tests, routing propio);
+/// con `null`, tocar un aviso solo lo marca como leído.
+final proveedorAbrirDetallePrestamo = Provider<AbrirDetallePrestamo?>(
+  (ref) => (context, prestamoId) => showPrestamoDetalleModalPorId(context, id: prestamoId),
+);
 
 /// HU10 E4: campana del encabezado con el número de avisos sin leer. Al tocarla
 /// se abre la lista de avisos.

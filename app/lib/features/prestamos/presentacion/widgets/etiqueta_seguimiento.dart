@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../../core/tema/tema.dart';
 import '../../datos/prestamo.dart';
 
-/// Indicador de estado de un préstamo activo (HU10 E1-E3), como en el Figma: verde
-/// para "Activo · Quedan X días", amarillo para "Próximo a vencer" y rojo para
-/// "Vencido · Retraso de X días". Además del color lleva un icono, para que el estado
-/// no dependa solo del color.
+/// Indicador de estado de un préstamo (HU10): azul para "Quedan X días" (igual que en
+/// el historial), amarillo para el próximo a vencer, rojo para el vencido, verde para
+/// el devuelto y gris para robo/extravío. Además del color lleva un icono,
+/// para que el estado no dependa solo del color.
 class EtiquetaSeguimiento extends StatelessWidget {
   const EtiquetaSeguimiento({super.key, required this.prestamo});
 
@@ -15,11 +15,7 @@ class EtiquetaSeguimiento extends StatelessWidget {
   static (Color fondo, Color texto, IconData? icono) colores(
     SeguimientoPrestamo s,
   ) => switch (s) {
-    SeguimientoPrestamo.vigente => (
-      Colores.exitoFondo,
-      Colores.exitoOscuro,
-      null,
-    ),
+    SeguimientoPrestamo.vigente => (Colores.infoFondo, Colores.primario, null),
     SeguimientoPrestamo.proximoAVencer => (
       Colores.avisoFondo,
       Colores.avisoTexto,
@@ -30,7 +26,21 @@ class EtiquetaSeguimiento extends StatelessWidget {
       Colores.peligro,
       Icons.warning_amber_rounded,
     ),
-    _ => (Colores.encabezadoTabla, Colores.textoEtiqueta, null),
+    SeguimientoPrestamo.devuelto => (
+      Colores.exitoFondo,
+      Colores.exitoOscuro,
+      Icons.check_circle_outline,
+    ),
+    SeguimientoPrestamo.roboExtravio => (
+      Colores.encabezadoTabla,
+      Colores.textoEtiqueta,
+      Icons.report_outlined,
+    ),
+    SeguimientoPrestamo.desconocido => (
+      Colores.encabezadoTabla,
+      Colores.textoEtiqueta,
+      null,
+    ),
   };
 
   @override
@@ -46,10 +56,10 @@ class EtiquetaSeguimiento extends StatelessWidget {
 }
 
 /// Píldora "Estado" del historial, corta para no amontonar la tabla: "A tiempo"
-/// (verde), "Tardío" (naranja), "Quedan 3 días" (azul), "Vence hoy"
-/// (amarillo), "Vencido" (rojo) o "Robo/extravío" (gris). Cada estado tiene
-/// un texto distinto, así que no depende solo del color. El detalle completo va en
-/// el detalle del préstamo.
+/// (verde), "Tardío" (naranja), "Quedan 3 días" (azul), "Vence hoy" / "Vence mañana"
+/// (amarillo), "Vencido" (rojo) o "Robo/extravío" (gris). Cada estado tiene un texto
+/// distinto, así que no depende solo del color. El modal de detalle usa los mismos
+/// colores.
 class EtiquetaCumplimiento extends StatelessWidget {
   const EtiquetaCumplimiento({super.key, required this.prestamo});
 
@@ -61,7 +71,11 @@ class EtiquetaCumplimiento extends StatelessWidget {
     Cumplimiento.enPlazo => (Colores.infoFondo, Colores.primario),
     Cumplimiento.porVencer => (Colores.avisoFondo, Colores.avisoTexto),
     Cumplimiento.retrasado => (Colores.peligroFondo, Colores.peligro),
-    Cumplimiento.roboExtravio || Cumplimiento.desconocido => (
+    Cumplimiento.roboExtravio => (
+      Colores.encabezadoTabla,
+      Colores.textoEtiqueta,
+    ),
+    Cumplimiento.desconocido => (
       Colores.encabezadoTabla,
       Colores.textoEtiqueta,
     ),

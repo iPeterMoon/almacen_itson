@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:almacen_itson/core/errores/error_negocio.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamo.dart';
+import 'package:almacen_itson/features/prestamos/datos/prestamo_detalle.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamos_repositorio.dart';
 import 'package:dio/dio.dart';
 
@@ -157,6 +158,49 @@ class PrestamosRepoFalso extends PrestamosRepositorio {
       consulta,
     ).where((p) => estado == null || p.seguimiento == estado).toList();
     return _pagina(filtrados, pagina, porPagina);
+  }
+
+  @override
+  Future<PrestamoDetalle> obtener(int id) async {
+    await pendiente?.future;
+    if (error != null) throw error!;
+    final base = _buscar(activos, '');
+    final coincidencias = base.where((p) => p.id == id).toList();
+    final p = coincidencias.isNotEmpty
+        ? coincidencias.first
+        : PrestamoResumen(
+            id: id,
+            folio: 'PRE-2026-${id.toString().padLeft(4, '0')}',
+            custodio: '',
+            herramienta: '',
+            codigo: '',
+            seguimiento: SeguimientoPrestamo.vigente,
+          );
+    return PrestamoDetalle(
+      id: p.id,
+      folio: p.folio,
+      campusId: 1,
+      estado: 'ACTIVO',
+      seguimiento: p.seguimiento,
+      cumplimiento: p.cumplimiento ?? p.seguimiento.api,
+      diasRestantes: p.diasRestantes,
+      diasRetraso: p.diasRetraso,
+      activo: PrestamoDetalleActivo(
+        id: p.id,
+        codigo: p.codigo,
+        nombre: p.herramienta,
+        modelo: p.modelo ?? '',
+        numeroSerie: p.numeroSerie ?? '',
+      ),
+      solicitante: PrestamoSolicitante(
+        trabajadorId: p.trabajadorId,
+        nombre: p.custodio,
+      ),
+      prestadoEn: p.prestadoEn ?? '',
+      fechaPrevista: p.fechaPrevista ?? '',
+      devueltoEn: p.devueltoEn,
+      diasPrestamo: 3,
+    );
   }
 
   @override

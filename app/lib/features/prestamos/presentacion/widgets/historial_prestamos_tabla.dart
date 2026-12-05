@@ -12,6 +12,7 @@ import '../../../ventanilla/datos/boletas_repositorio.dart'
 import '../../datos/prestamo.dart';
 import '../historial_prestamos_controlador.dart';
 import 'etiqueta_seguimiento.dart';
+import 'prestamo_detalle_modal.dart';
 
 /// Pestaña "Historial de préstamos" (HU10 E5): los últimos préstamos con el buscador
 /// por código, equipo o solicitante y la tabla paginada.
@@ -151,10 +152,12 @@ class _Tabla extends ConsumerWidget {
     }
     return Column(
       children: [
-        // SUPUESTO: tocar un préstamo para ver su detalle es otro ticket (HU10 E6).
+        // HU10: tocar un préstamo abre el modal de detalle.
         TablaDatos(
           encabezados: HistorialPrestamosTabla.encabezados,
           flex: const [3, 2, 3, 3, 3, 3, 3],
+          onTap: (fila) =>
+              showPrestamoDetalleModalPorId(context, id: pagina.items[fila].id),
           // La última columna es la píldora de cumplimiento (a tiempo, tarde o sin devolver).
           celda: (fila, columna) => columna == 6
               ? EtiquetaCumplimiento(prestamo: pagina.items[fila])
