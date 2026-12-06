@@ -113,28 +113,17 @@ describe('Devolución de préstamos (e2e)', () => {
     });
   });
 
-  it('pasa la fecha de devolución elegida a la RPC', async () => {
-    await http()
-      .post(RUTA)
-      .set(autenticado())
-      .send({ ...CUERPO, devueltoEn: '2026-11-24T20:15:00.000Z' })
-      .expect(201);
-
-    expect(base.rpc).toHaveBeenCalledWith(
-      'registrar_devolucion',
-      expect.objectContaining({ p_devuelto_en: '2026-11-24T20:15:00.000Z' }),
-    );
-  });
-
-  it('responde 400 y no sube firmas si la fecha de devolución no es válida', async () => {
+  // HU9 E1: la fecha y hora de devolución la pone el servidor; no se acepta del cliente.
+  it('responde 400 y no sube firmas si se manda devueltoEn', async () => {
     const res = await http()
       .post(RUTA)
       .set(autenticado())
-      .send({ ...CUERPO, devueltoEn: '25/11/2026' })
+      .send({ ...CUERPO, devueltoEn: '2026-11-24T20:15:00.000Z' })
       .expect(400);
 
     expect(res.body).toMatchObject({ codigo: 'PETICION_INVALIDA' });
     expect(base.subir).not.toHaveBeenCalled();
+    expect(base.rpc).not.toHaveBeenCalled();
   });
 
   it('acepta buen estado sin descripción y deja el activo disponible', async () => {

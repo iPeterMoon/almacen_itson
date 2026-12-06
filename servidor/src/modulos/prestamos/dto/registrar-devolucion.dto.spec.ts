@@ -72,16 +72,11 @@ describe('RegistrarDevolucionDto', () => {
     ]);
   });
 
-  it('acepta la fecha de devolución en ISO 8601 o sin ella', async () => {
-    expect(await validar({ ...BASE, devueltoEn: '2026-11-25T16:30:00.000Z' })).toEqual([]);
-    expect(await validar({ ...BASE, devueltoEn: '2026-11-25T09:30:00-07:00' })).toEqual([]);
-    expect(await validar(BASE)).toEqual([]);
-  });
-
-  it('rechaza una fecha de devolución que no es ISO 8601', async () => {
-    for (const devueltoEn of ['25/11/2026', 'mañana', '2026-13-01T00:00:00Z', 123]) {
-      expect(await validar({ ...BASE, devueltoEn })).toEqual(['devueltoEn']);
-    }
+  // HU9 E1: la fecha y hora de devolución la pone el servidor; no se puede mandar.
+  it('rechaza devueltoEn: la fecha de devolución no se captura', async () => {
+    expect(await validar({ ...BASE, devueltoEn: '2026-11-25T16:30:00.000Z' })).toEqual([
+      'devueltoEn',
+    ]);
   });
 
   it('rechaza campos que el DTO no declara', async () => {

@@ -295,13 +295,13 @@ export class PrestamosController {
     description:
       'Recibe la condición del activo (BUEN_ESTADO o DANADO), la descripción del daño ' +
       '(obligatoria si está dañado), observaciones y las firmas de quien entrega y de quien ' +
-      'recibe en base64 (PNG, JPG o WebP de hasta 500 KB cada una) y, opcional, devueltoEn: ' +
-      'la fecha y hora de la devolución (sin ella se usa la hora actual; no puede ser futura ' +
-      'ni anterior al préstamo). El servidor sube ambas firmas al bucket privado "firmas" y ' +
-      'llama a registrar_devolucion. La RPC genera el folio DEV-AAAA-NNNN, calcula los días de ' +
-      'retraso en hora de Hermosillo con esa fecha, cierra el préstamo y deja el activo ' +
-      'DISPONIBLE o EN_REPARACION. La respuesta incluye devueltoEn. Después se descarta la ' +
-      'búsqueda cacheada de activos del campus.',
+      'recibe en base64 (PNG, JPG o WebP de hasta 500 KB cada una). La fecha y hora de la ' +
+      'devolución no se captura: es la del servidor al confirmar (HU9 E1). El servidor sube ' +
+      'ambas firmas al bucket privado "firmas" y llama a registrar_devolucion. La RPC genera ' +
+      'el folio DEV-AAAA-NNNN, calcula los días de retraso en hora de Hermosillo, cierra el ' +
+      'préstamo y deja el activo DISPONIBLE o EN_REPARACION. La respuesta incluye devueltoEn, ' +
+      'la fecha y hora registrada. Después se descarta la búsqueda cacheada de activos del ' +
+      'campus.',
   })
   @ApiCreatedResponse({
     description: 'Devolución registrada.',
@@ -347,8 +347,7 @@ export class PrestamosController {
   @ApiUnprocessableEntityResponse({
     description:
       'La base o Storage rechazan la devolución: firmas inválidas o no subidas, descripción ' +
-      'requerida, condición inválida o fecha de devolución futura o anterior al préstamo ' +
-      '(FECHA_DEVOLUCION_INVALIDA).',
+      'requerida o condición inválida.',
     schema: {
       example: {
         codigo: 'FIRMA_INVALIDA',

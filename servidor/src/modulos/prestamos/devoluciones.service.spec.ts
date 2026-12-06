@@ -100,16 +100,7 @@ describe('DevolucionesService', () => {
     });
   });
 
-  it('sin fecha no manda p_devuelto_en: la base usa la hora actual', async () => {
-    const { servicio, rpc } = crear();
-
-    await servicio.registrar(USUARIO, 40, DTO);
-
-    const parametros = (rpc.mock.calls[0] as unknown[])[1] as Record<string, unknown>;
-    expect(parametros).not.toHaveProperty('p_devuelto_en');
-  });
-
-  it('con fecha manda p_devuelto_en y devuelve la fecha registrada', async () => {
+  it('no manda fecha a la RPC y devuelve la fecha y hora que registró la base (HU9 E1)', async () => {
     const { servicio, rpc } = crear({
       rpc: {
         data: [{ ...DEVOLUCION, devuelto_en: '2026-11-24T20:15:00+00:00' }],
@@ -117,15 +108,10 @@ describe('DevolucionesService', () => {
       },
     });
 
-    const resultado = await servicio.registrar(USUARIO, 40, {
-      ...DTO,
-      devueltoEn: '2026-11-24T20:15:00.000Z',
-    });
+    const resultado = await servicio.registrar(USUARIO, 40, DTO);
 
-    expect(rpc).toHaveBeenCalledWith(
-      'registrar_devolucion',
-      expect.objectContaining({ p_devuelto_en: '2026-11-24T20:15:00.000Z' }),
-    );
+    const parametros = (rpc.mock.calls[0] as unknown[])[1] as Record<string, unknown>;
+    expect(parametros).not.toHaveProperty('p_devuelto_en');
     expect(resultado.devueltoEn).toBe('2026-11-24T20:15:00.000Z');
   });
 

@@ -2,7 +2,6 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsIn,
-  IsISO8601,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -51,16 +50,6 @@ export class RegistrarDevolucionDto {
   @IsString()
   @MaxLength(LARGO_COMENTARIO)
   observaciones?: string;
-
-  @ApiPropertyOptional({
-    example: '2026-11-25T16:30:00.000Z',
-    description:
-      'Fecha y hora de la devolución (ISO 8601 con zona). Ausente: la hora actual. No puede ' +
-      'ser futura ni anterior al préstamo (FECHA_DEVOLUCION_INVALIDA, 422).',
-  })
-  @IsOptional()
-  @IsISO8601({ strict: true }, { message: 'La fecha de devolución no es válida.' })
-  devueltoEn?: string;
 
   @ApiProperty({
     example: 'data:image/png;base64,iVBORw0KGgo...',

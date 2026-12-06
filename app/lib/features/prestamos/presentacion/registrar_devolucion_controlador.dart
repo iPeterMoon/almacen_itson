@@ -39,14 +39,10 @@ class ResumenDevolucion {
 
 /// Mensajes de validación (los mismos que manda el servidor).
 const mensajeFaltaDescripcion = 'Describe el daño o la falla.';
-const mensajeFechaFutura = 'La fecha de devolución no puede ser futura.';
-const mensajeFechaAntesDelPrestamo =
-    'La fecha de devolución no puede ser anterior al préstamo.';
 
 /// Estado del formulario de devolución (AI-102).
 class RegistroDevolucion {
   const RegistroDevolucion({
-    required this.devueltoEn,
     this.condicion = CondicionDevolucion.buenEstado,
     this.descripcionDano = '',
     this.observaciones = '',
@@ -54,13 +50,9 @@ class RegistroDevolucion {
     this.firmaRecibe,
     this.intentoEnviar = false,
     this.enviando = false,
-    this.errorFecha,
     this.error,
     this.resumen,
   });
-
-  /// Fecha y hora de la devolución. Empieza con la actual y se puede cambiar.
-  final DateTime devueltoEn;
 
   final CondicionDevolucion condicion;
   final String descripcionDano;
@@ -76,9 +68,6 @@ class RegistroDevolucion {
   /// mensajes de los campos que faltan.
   final bool intentoEnviar;
   final bool enviando;
-
-  /// Fecha de devolución futura o anterior al préstamo.
-  final String? errorFecha;
 
   /// Error del servidor o de conexión.
   final String? error;
@@ -97,7 +86,6 @@ class RegistroDevolucion {
       : null;
 
   RegistroDevolucion copyWith({
-    DateTime? devueltoEn,
     CondicionDevolucion? condicion,
     String? descripcionDano,
     String? observaciones,
@@ -105,11 +93,9 @@ class RegistroDevolucion {
     Object? firmaRecibe = _sin,
     bool? intentoEnviar,
     bool? enviando,
-    Object? errorFecha = _sin,
     Object? error = _sin,
     ResumenDevolucion? resumen,
   }) => RegistroDevolucion(
-    devueltoEn: devueltoEn ?? this.devueltoEn,
     condicion: condicion ?? this.condicion,
     descripcionDano: descripcionDano ?? this.descripcionDano,
     observaciones: observaciones ?? this.observaciones,
@@ -121,9 +107,6 @@ class RegistroDevolucion {
         : firmaRecibe as Uint8List?,
     intentoEnviar: intentoEnviar ?? this.intentoEnviar,
     enviando: enviando ?? this.enviando,
-    errorFecha: identical(errorFecha, _sin)
-        ? this.errorFecha
-        : errorFecha as String?,
     error: identical(error, _sin) ? this.error : error as String?,
     resumen: resumen ?? this.resumen,
   );
@@ -131,16 +114,14 @@ class RegistroDevolucion {
 
 const _sin = Object();
 
-/// HU9 (AI-102 y AI-104): dictamen físico, fecha y hora, firmas y envío de la
-/// devolución; al terminar arma el resumen y recarga las listas de préstamos.
+/// HU9 (AI-102 y AI-104): dictamen físico, firmas y envío de la devolución; al
+/// terminar arma el resumen y recarga las listas de préstamos. La fecha y hora de
+/// la devolución no se captura: la registra el servidor al confirmar (HU9 E1).
 class RegistrarDevolucionControlador extends Notifier<RegistroDevolucion> {
   @override
-  RegistroDevolucion build() =>
-      // La fecha y hora se toman automáticamente al abrir el formulario.
-      RegistroDevolucion(devueltoEn: _ahora());
+  RegistroDevolucion build() => const RegistroDevolucion();
 
   PrestamosRepositorio get _repo => ref.read(proveedorPrestamosRepositorio);
-  DateTime _ahora() => ref.read(relojProvider)();
 
   void elegirCondicion(CondicionDevolucion condicion) =>
       state = state.copyWith(condicion: condicion);
@@ -153,36 +134,13 @@ class RegistrarDevolucionControlador extends Notifier<RegistroDevolucion> {
   void setFirmaRecibe(Uint8List? png) =>
       state = state.copyWith(firmaRecibe: png);
 
-  /// Cambia la fecha y hora de la devolución.
-  void setDevueltoEn(DateTime fecha) =>
-      state = state.copyWith(devueltoEn: fecha, errorFecha: null);
-
-  // Las mismas reglas que la base: no futura (con un minuto de tolerancia por
-  // diferencia de relojes) ni anterior al préstamo.
-  String? _validarFecha(PrestamoDetalle prestamo) {
-    final fecha = state.devueltoEn;
-    if (fecha.isAfter(_ahora().add(const Duration(minutes: 1)))) {
-      return mensajeFechaFutura;
-    }
-    final prestado = DateTime.tryParse(prestamo.prestadoEn);
-    if (prestado != null && fecha.isBefore(prestado)) {
-      return mensajeFechaAntesDelPrestamo;
-    }
-    return null;
-  }
-
   /// Valida y envía la devolución. Devuelve true si quedó registrada.
   Future<bool> confirmar(PrestamoDetalle prestamo) async {
     if (state.enviando || state.resumen != null) return false;
     // El botón solo se habilita con las dos firmas; esto también lo cuida.
     if (!state.firmasCompletas) return false;
-    final errorFecha = _validarFecha(prestamo);
-    state = state.copyWith(
-      intentoEnviar: true,
-      errorFecha: errorFecha,
-      error: null,
-    );
-    if (state.errorDescripcion != null || errorFecha != null) return false;
+    state = state.copyWith(intentoEnviar: true, error: null);
+    if (state.errorDescripcion != null) return false;
 
     state = state.copyWith(enviando: true);
     try {
@@ -192,15 +150,16 @@ class RegistrarDevolucionControlador extends Notifier<RegistroDevolucion> {
           condicion: state.condicion,
           descripcionDano: state.danado ? state.descripcionDano : null,
           observaciones: state.observaciones,
-          devueltoEn: state.devueltoEn,
           firmaEntrega: state.firmaEntrega!,
           firmaRecibe: state.firmaRecibe!,
         ),
       );
-      // El servidor responde con la fecha y hora con que quedó registrada; si no la
-      // trae, es la que se mandó.
+      // La fecha y hora la registra el servidor y la manda en la respuesta. Si un
+      // servidor anterior no la trae, se usa la hora del dispositivo, que es
+      // prácticamente la misma.
       final devueltoEn =
-          resultado.devueltoEn ?? state.devueltoEn.toUtc().toIso8601String();
+          resultado.devueltoEn ??
+          ref.read(relojProvider)().toUtc().toIso8601String();
       final retraso = _retraso(resultado.diasRetraso, prestamo, devueltoEn);
       state = state.copyWith(
         enviando: false,
