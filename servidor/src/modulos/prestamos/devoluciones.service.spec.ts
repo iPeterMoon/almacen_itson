@@ -26,6 +26,8 @@ const DEVOLUCION = {
   folio: 'DEV-2026-0001',
   dias_retraso: 2,
   estado_activo: 'DISPONIBLE',
+  // PostgREST manda timestamptz con zona "+00:00".
+  devuelto_en: '2026-11-25T16:30:00+00:00',
 };
 
 interface Respuesta {
@@ -94,7 +96,23 @@ describe('DevolucionesService', () => {
       folio: 'DEV-2026-0001',
       diasRetraso: 2,
       estadoActivo: 'DISPONIBLE',
+      devueltoEn: '2026-11-25T16:30:00.000Z',
     });
+  });
+
+  it('no manda fecha a la RPC y devuelve la fecha y hora que registró la base (HU9 E1)', async () => {
+    const { servicio, rpc } = crear({
+      rpc: {
+        data: [{ ...DEVOLUCION, devuelto_en: '2026-11-24T20:15:00+00:00' }],
+        error: null,
+      },
+    });
+
+    const resultado = await servicio.registrar(USUARIO, 40, DTO);
+
+    const parametros = (rpc.mock.calls[0] as unknown[])[1] as Record<string, unknown>;
+    expect(parametros).not.toHaveProperty('p_devuelto_en');
+    expect(resultado.devueltoEn).toBe('2026-11-24T20:15:00.000Z');
   });
 
   it('manda la descripción del daño y devuelve el activo en reparación', async () => {
@@ -206,6 +224,7 @@ describe('DevolucionesService', () => {
             folio: 'DEV-2026-0001',
             dias_retraso: '0',
             estado_activo: 'DISPONIBLE',
+            devuelto_en: '2026-11-25T16:30:00+00:00',
           },
         ],
         error: null,

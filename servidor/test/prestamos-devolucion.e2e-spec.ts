@@ -30,6 +30,7 @@ const DEVOLUCION = {
   folio: 'DEV-2026-0001',
   dias_retraso: 2,
   estado_activo: 'EN_REPARACION',
+  devuelto_en: '2026-11-25T16:30:00+00:00',
 };
 
 const FIRMA = `data:image/png;base64,${PNG}`;
@@ -108,7 +109,21 @@ describe('Devolución de préstamos (e2e)', () => {
       folio: 'DEV-2026-0001',
       diasRetraso: 2,
       estadoActivo: 'EN_REPARACION',
+      devueltoEn: '2026-11-25T16:30:00.000Z',
     });
+  });
+
+  // HU9 E1: la fecha y hora de devolución la pone el servidor; no se acepta del cliente.
+  it('responde 400 y no sube firmas si se manda devueltoEn', async () => {
+    const res = await http()
+      .post(RUTA)
+      .set(autenticado())
+      .send({ ...CUERPO, devueltoEn: '2026-11-24T20:15:00.000Z' })
+      .expect(400);
+
+    expect(res.body).toMatchObject({ codigo: 'PETICION_INVALIDA' });
+    expect(base.subir).not.toHaveBeenCalled();
+    expect(base.rpc).not.toHaveBeenCalled();
   });
 
   it('acepta buen estado sin descripción y deja el activo disponible', async () => {

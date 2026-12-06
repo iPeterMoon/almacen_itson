@@ -18,6 +18,7 @@ interface FilaDevolucionRegistrada {
   folio: string;
   dias_retraso: number;
   estado_activo: string;
+  devuelto_en: string;
 }
 
 export interface ResultadoDevolucion {
@@ -25,6 +26,9 @@ export interface ResultadoDevolucion {
   folio: string;
   diasRetraso: number;
   estadoActivo: string;
+  // Fecha y hora con la que quedó registrada la devolución (ISO 8601). La pone la
+  // base al confirmar (HU9 E1); no se captura.
+  devueltoEn: string;
 }
 
 // HU9: registra la devolución de un activo prestado. La base cierra el préstamo,
@@ -101,6 +105,7 @@ export class DevolucionesService {
       folio: fila.folio,
       diasRetraso: Number(fila.dias_retraso),
       estadoActivo: fila.estado_activo,
+      devueltoEn: new Date(fila.devuelto_en).toISOString(),
     };
   }
 }

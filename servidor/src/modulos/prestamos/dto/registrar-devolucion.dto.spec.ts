@@ -72,6 +72,13 @@ describe('RegistrarDevolucionDto', () => {
     ]);
   });
 
+  // HU9 E1: la fecha y hora de devolución la pone el servidor; no se puede mandar.
+  it('rechaza devueltoEn: la fecha de devolución no se captura', async () => {
+    expect(await validar({ ...BASE, devueltoEn: '2026-11-25T16:30:00.000Z' })).toEqual([
+      'devueltoEn',
+    ]);
+  });
+
   it('rechaza campos que el DTO no declara', async () => {
     expect(await validar({ ...BASE, extra: true })).toEqual(['extra']);
   });

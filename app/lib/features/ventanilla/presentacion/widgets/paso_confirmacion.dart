@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:signature/signature.dart';
 
 import '../../../../core/tema/tema.dart';
+import '../../../../core/widgets/bloque_firma.dart';
 import '../../../../core/widgets/componentes.dart';
 import '../entrega_controlador.dart';
 import 'campo_autorizo.dart';
@@ -81,14 +82,14 @@ class _PasoConfirmacionState extends ConsumerState<PasoConfirmacion> {
           subtitulo: 'Revisa las firmas antes de registrar la entrega.',
           child: Column(
             children: [
-              _BloqueFirma(
+              BloqueFirma(
                 etiqueta: 'Entregado por:',
                 nombre: almacenista,
                 controlador: _entrega,
                 alLimpiar: () => c.setFirmaEntrega(null),
               ),
               const SizedBox(height: 12),
-              _BloqueFirma(
+              BloqueFirma(
                 etiqueta: e.activos.isEmpty
                     ? 'Recibido por:'
                     : 'Recibido por (resguardante):',
@@ -119,68 +120,3 @@ class _PasoConfirmacionState extends ConsumerState<PasoConfirmacion> {
   }
 }
 
-class _BloqueFirma extends StatelessWidget {
-  const _BloqueFirma({
-    required this.etiqueta,
-    required this.nombre,
-    required this.controlador,
-    required this.alLimpiar,
-    this.aviso,
-  });
-
-  final String etiqueta;
-  final String nombre;
-  final SignatureController controlador;
-  final VoidCallback alLimpiar;
-  final Widget? aviso; // se muestra antes del área de firma
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colores.borde),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            etiqueta,
-            style: const TextStyle(color: Colores.textoSuave, fontSize: 13),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            nombre,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-          ),
-          if (aviso != null) ...[const SizedBox(height: 12), aviso!],
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Semantics(
-              label: 'Área de firma de $nombre',
-              child: Signature(
-                controller: controlador,
-                height: 150,
-                backgroundColor: Colores.filaAlterna,
-              ),
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: () {
-                controlador.clear();
-                alLimpiar();
-              },
-              icon: const Icon(Icons.refresh),
-              label: const Text('Limpiar firma'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

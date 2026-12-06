@@ -1890,6 +1890,7 @@ export type Database = {
         }
         Returns: {
           devolucion_id: number
+          devuelto_en: string
           dias_retraso: number
           estado_activo: string
           folio: string
