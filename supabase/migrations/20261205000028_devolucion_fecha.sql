@@ -1,17 +1,14 @@
 -- =====================================================================
--- HU9 (AI-102 y AI-104): fecha y hora de la devolución configurable.
+-- HU9 (AI-104): registrar_devolucion devuelve la fecha y hora de la devolución.
 --
--- La app propone la fecha y hora actuales, pero el almacenista puede cambiarla
--- (por ejemplo, si registra después una devolución que recibió antes).
--- registrar_devolucion recibe p_devuelto_en, opcional:
---   * null: se usa now(), como antes.
---   * No puede ser futura (se tolera un minuto por diferencia de relojes) ni
---     anterior a la fecha del préstamo.
--- Los días de retraso se calculan con esa fecha, en hora de Hermosillo.
--- La función ahora también devuelve devuelto_en, para mostrarlo en el resumen.
+-- HU9 E1: la fecha y hora de devolución se registran automáticamente con la hora
+-- del servidor (now()) al confirmar; no se pueden capturar ni cambiar, así no se
+-- pueden registrar devoluciones con fecha anterior para quitar días de retraso
+-- (E3). La función ahora también devuelve devuelto_en, para que la app muestre en
+-- el resumen la fecha y hora con que quedó registrada.
 --
--- Cambia la firma y el tipo de retorno, así que se borra la anterior y se crea
--- de nuevo. Las llamadas existentes (6 parámetros) siguen funcionando.
+-- Cambia el tipo de retorno, así que se borra la anterior y se crea de nuevo con
+-- los mismos parámetros.
 -- =====================================================================
 
 drop function public.registrar_devolucion(bigint, text, text, text, text, text);
@@ -22,8 +19,7 @@ create function public.registrar_devolucion(
   p_firma_entrega     text,      -- firma del trabajador que regresa el equipo
   p_firma_recibe      text,      -- firma del almacenista
   p_descripcion_dano  text default null,
-  p_observaciones     text default null,
-  p_devuelto_en       timestamptz default null)  -- null = ahora
+  p_observaciones     text default null)
 returns table (devolucion_id bigint, folio text, dias_retraso int, estado_activo text,
                devuelto_en timestamptz)
 language plpgsql security definer set search_path = public, privado as $$
@@ -34,7 +30,7 @@ declare
   v_retraso  int;
   v_estado   text;
   v_id       bigint;
-  v_devuelto timestamptz := coalesce(p_devuelto_en, now());
+  v_devuelto timestamptz := now();  -- HU9 E1: automática, la del servidor
 begin
   select * into v_pre from prestamos where id = p_prestamo_id for update;
   if v_pre.id is null then
@@ -56,14 +52,8 @@ begin
   if nullif(btrim(p_firma_entrega), '') is null or nullif(btrim(p_firma_recibe), '') is null then
     raise exception 'FIRMAS_REQUERIDAS: Deben firmar el trabajador y el almacenista.';
   end if;
-  if v_devuelto > now() + interval '1 minute' then
-    raise exception 'FECHA_DEVOLUCION_INVALIDA: La fecha de devolución no puede ser futura.';
-  end if;
-  if v_devuelto < v_pre.prestado_en then
-    raise exception 'FECHA_DEVOLUCION_INVALIDA: La fecha de devolución no puede ser anterior al préstamo.';
-  end if;
 
-  -- HU9 E3: días naturales de retraso, en hora de Sonora, a la fecha de devolución
+  -- HU9 E3: días naturales de retraso, en hora de Sonora
   v_retraso := greatest(0, (v_devuelto at time zone 'America/Hermosillo')::date
                          - (v_pre.fecha_prevista at time zone 'America/Hermosillo')::date);
   v_folio := siguiente_folio('DEV');
@@ -84,15 +74,15 @@ begin
   return query select v_id, v_folio, v_retraso, v_estado, v_devuelto;
 end $$;
 
-comment on function public.registrar_devolucion(bigint, text, text, text, text, text, timestamptz) is
+comment on function public.registrar_devolucion(bigint, text, text, text, text, text) is
   'HU9: registra la devolución con dictamen y firmas, cierra el préstamo y cambia el estado '
-  'del activo. p_devuelto_en es opcional (null = ahora); no puede ser futura ni anterior al '
-  'préstamo. Devuelve el folio DEV-, los días de retraso, el nuevo estado del activo y la '
-  'fecha y hora de la devolución.';
+  'del activo. La fecha y hora de devolución es la del servidor al confirmar (no se captura). '
+  'Devuelve el folio DEV-, los días de retraso, el nuevo estado del activo y la fecha y hora '
+  'de la devolución.';
 
 revoke execute on function
-  public.registrar_devolucion(bigint, text, text, text, text, text, timestamptz)
+  public.registrar_devolucion(bigint, text, text, text, text, text)
   from public, anon;
 grant execute on function
-  public.registrar_devolucion(bigint, text, text, text, text, text, timestamptz)
+  public.registrar_devolucion(bigint, text, text, text, text, text)
   to authenticated;

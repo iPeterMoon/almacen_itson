@@ -532,14 +532,8 @@ caso("HU9 E1", "Sin firmas se rechaza", CEN,
      f"select * from registrar_devolucion({PR200}, 'BUEN_ESTADO', '', '{CEN_ID}/a.png')", espera="FIRMAS_REQUERIDAS")
 caso("HU9 E2", "Dañado sin descripción", CEN,
      f"select * from registrar_devolucion({PR200}, 'DANADO', '{CEN_ID}/t.png', '{CEN_ID}/a.png')", espera="DESCRIPCION_REQUERIDA")
-caso("HU9", "Fecha de devolución futura se rechaza", CEN,
-     f"select * from registrar_devolucion({PR200}, 'BUEN_ESTADO', '{CEN_ID}/t.png', '{CEN_ID}/a.png', "
-     f"null, null, now() + interval '1 day')", espera="FECHA_DEVOLUCION_INVALIDA")
-caso("HU9", "Fecha de devolución anterior al préstamo se rechaza", CEN,
-     f"select * from registrar_devolucion({PR200}, 'BUEN_ESTADO', '{CEN_ID}/t.png', '{CEN_ID}/a.png', "
-     f"null, null, '2020-01-01')", espera="FECHA_DEVOLUCION_INVALIDA")
-caso("HU9 E2", "Dañado pasa a En reparación y devuelve la fecha y hora", CEN,
-     f"select estado_activo||'|'||(devuelto_en is not null) from registrar_devolucion({PR200}, 'DANADO', "
+caso("HU9 E1/E2", "Dañado pasa a En reparación y la fecha de devolución es la actual", CEN,
+     f"select estado_activo||'|'||(devuelto_en > now() - interval '1 minute') from registrar_devolucion({PR200}, 'DANADO', "
      f"'{CEN_ID}/t.png', '{CEN_ID}/a.png', 'Broca trabada')",
      contiene="EN_REPARACION|true")
 caso("HU9 E4", "Préstamo nuevo a María para reporte de robo", CEN, prestamo(MARIA, ACT104, 2), contiene="ENTREGADA")
