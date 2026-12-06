@@ -1883,6 +1883,7 @@ export type Database = {
         Args: {
           p_condicion: string
           p_descripcion_dano?: string
+          p_devuelto_en?: string
           p_firma_entrega: string
           p_firma_recibe: string
           p_observaciones?: string
@@ -1890,6 +1891,7 @@ export type Database = {
         }
         Returns: {
           devolucion_id: number
+          devuelto_en: string
           dias_retraso: number
           estado_activo: string
           folio: string

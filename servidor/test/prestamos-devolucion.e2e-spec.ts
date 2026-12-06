@@ -30,6 +30,7 @@ const DEVOLUCION = {
   folio: 'DEV-2026-0001',
   dias_retraso: 2,
   estado_activo: 'EN_REPARACION',
+  devuelto_en: '2026-11-25T16:30:00+00:00',
 };
 
 const FIRMA = `data:image/png;base64,${PNG}`;
@@ -108,7 +109,32 @@ describe('Devolución de préstamos (e2e)', () => {
       folio: 'DEV-2026-0001',
       diasRetraso: 2,
       estadoActivo: 'EN_REPARACION',
+      devueltoEn: '2026-11-25T16:30:00.000Z',
     });
+  });
+
+  it('pasa la fecha de devolución elegida a la RPC', async () => {
+    await http()
+      .post(RUTA)
+      .set(autenticado())
+      .send({ ...CUERPO, devueltoEn: '2026-11-24T20:15:00.000Z' })
+      .expect(201);
+
+    expect(base.rpc).toHaveBeenCalledWith(
+      'registrar_devolucion',
+      expect.objectContaining({ p_devuelto_en: '2026-11-24T20:15:00.000Z' }),
+    );
+  });
+
+  it('responde 400 y no sube firmas si la fecha de devolución no es válida', async () => {
+    const res = await http()
+      .post(RUTA)
+      .set(autenticado())
+      .send({ ...CUERPO, devueltoEn: '25/11/2026' })
+      .expect(400);
+
+    expect(res.body).toMatchObject({ codigo: 'PETICION_INVALIDA' });
+    expect(base.subir).not.toHaveBeenCalled();
   });
 
   it('acepta buen estado sin descripción y deja el activo disponible', async () => {
