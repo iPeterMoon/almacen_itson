@@ -136,8 +136,9 @@ class ReportarRoboExtravioControlador extends Notifier<RegistroRoboExtravio> {
       final limite = state.hora == null
           ? DateTime(prestado.year, prestado.month, prestado.day)
           : prestado;
-      if (momento.isBefore(limite))
+      if (momento.isBefore(limite)) {
         return mensajeFechaAntesDelPrestamoIncidente;
+      }
     }
     return null;
   }
