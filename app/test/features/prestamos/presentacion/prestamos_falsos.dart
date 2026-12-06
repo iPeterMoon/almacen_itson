@@ -5,6 +5,7 @@ import 'package:almacen_itson/features/prestamos/datos/devolucion.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamo.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamo_detalle.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamos_repositorio.dart';
+import 'package:almacen_itson/features/prestamos/datos/robo_extravio.dart';
 import 'package:dio/dio.dart';
 
 // Préstamos activos, del más reciente (id 20) al más antiguo, como los ordena el
@@ -221,6 +222,25 @@ class PrestamosRepoFalso extends PrestamosRepositorio {
 
   /// Si no es null, la devolución espera a que se complete.
   Completer<void>? devolucionPendiente;
+
+  /// Reportes de robo/extravío recibidos (HU9 E4), con el cuerpo que se mandaría.
+  final reportesRobo = <({int prestamoId, Map<String, dynamic> cuerpo})>[];
+
+  /// Folio que responde el próximo reporte de robo/extravío.
+  String folioRobo = 'ROB-2026-0001';
+
+  /// Si no es null, el reporte de robo/extravío falla con este error.
+  ErrorNegocio? errorRobo;
+
+  @override
+  Future<String> reportarRoboExtravio(
+    int prestamoId,
+    DeclaracionRoboExtravio declaracion,
+  ) async {
+    reportesRobo.add((prestamoId: prestamoId, cuerpo: declaracion.toJson()));
+    if (errorRobo != null) throw errorRobo!;
+    return folioRobo;
+  }
 
   @override
   Future<ResultadoDevolucion> registrarDevolucion(

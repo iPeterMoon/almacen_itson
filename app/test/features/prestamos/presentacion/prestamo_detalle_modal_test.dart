@@ -1,6 +1,7 @@
 import 'package:almacen_itson/core/tema/tema.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamo.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamo_detalle.dart';
+import 'package:almacen_itson/features/prestamos/datos/robo_extravio.dart';
 import 'package:almacen_itson/features/prestamos/presentacion/widgets/etiqueta_seguimiento.dart';
 import 'package:almacen_itson/features/prestamos/presentacion/widgets/prestamo_detalle_modal.dart';
 import 'package:flutter/material.dart';
@@ -398,6 +399,41 @@ void main() {
     expect(find.text('Declaración de robo/extravío'), findsOneWidget);
     expect(find.text('Cerrar'), findsOneWidget);
   });
+
+  testWidgets(
+    'robo o extravío: muestra el tipo, la fecha y el lugar del incidente',
+    (tester) async {
+      await pump(
+        tester,
+        PrestamoDetalleModal(
+          isOpen: true,
+          onClose: () {},
+          loan: loan(
+            estado: 'ROBO_EXTRAVIO',
+            seguimiento: SeguimientoPrestamo.roboExtravio,
+            cumplimiento: 'ROBO_EXTRAVIO',
+            diasRestantes: null,
+            reporteRobo: const ReporteRobo(
+              folio: 'ROB-2026-0001',
+              declaracion: 'Lo sacaron del carro.',
+              reportadoEn: '2026-10-25T10:00:00.000Z',
+              tipo: TipoIncidente.robo,
+              fechaIncidente: '2026-10-24',
+              horaIncidente: '14:30',
+              lugar: 'Estacionamiento norte',
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Tipo de incidente'), findsOneWidget);
+      expect(find.text('Robo'), findsOneWidget);
+      expect(find.text('Fecha del incidente'), findsOneWidget);
+      expect(find.text('24/10/2026 a las 02:30 p.m.'), findsOneWidget);
+      expect(find.text('Lugar del incidente'), findsOneWidget);
+      expect(find.text('Estacionamiento norte'), findsOneWidget);
+    },
+  );
 
   testWidgets('Cerrar y Escape llaman onClose', (tester) async {
     var cerrado = 0;

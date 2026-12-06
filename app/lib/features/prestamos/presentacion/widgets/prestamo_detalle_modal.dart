@@ -11,6 +11,7 @@ import '../../datos/prestamo_detalle.dart';
 import '../prestamo_detalle_controlador.dart';
 import 'etiqueta_seguimiento.dart';
 import 'registrar_devolucion_dialogo.dart';
+import 'reportar_robo_extravio_dialogo.dart';
 
 /// Barrier del modal: fondo oscuro semitransparente cubriendo toda la pantalla.
 const _barrierColor = Color(0x66000000); // rgba(0,0,0,0.4)
@@ -367,6 +368,13 @@ class _RoboExtravioSeccion extends StatelessWidget {
             label: 'Fecha y hora',
             valor: r == null ? '—' : _fecha(r.reportadoEn),
           ),
+          // AI-103: datos del incidente (no existen en reportes anteriores).
+          if (r?.tipo != null)
+            _Fila(label: 'Tipo de incidente', valor: r!.tipo!.etiqueta),
+          if (r?.cuandoOcurrio != null)
+            _Fila(label: 'Fecha del incidente', valor: r!.cuandoOcurrio!),
+          if (r?.lugar != null && r!.lugar!.trim().isNotEmpty)
+            _Fila(label: 'Lugar del incidente', valor: r.lugar!),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -558,12 +566,16 @@ Future<void> showPrestamoDetalleModal(
               prestamo: loan,
             ))();
       },
-      onReportLost: onReportLost == null
-          ? null
-          : () {
-              Navigator.of(ctx).pop();
-              onReportLost();
-            },
+      onReportLost: () {
+        final navegador = Navigator.of(ctx);
+        navegador.pop();
+        // HU9 E4: por defecto abre "Registrar robo / extravío" del préstamo.
+        (onReportLost ??
+            () => mostrarReportarRoboExtravio(
+              navegador.context,
+              prestamo: loan,
+            ))();
+      },
       onClose: () {
         Navigator.of(ctx).pop();
         onClose?.call();
@@ -631,12 +643,16 @@ class _PrestamoDetalleModalPorId extends ConsumerWidget {
                   prestamo: value,
                 ))();
           },
-          onReportLost: onReportLost == null
-              ? null
-              : () {
-                  Navigator.of(context).pop();
-                  onReportLost!();
-                },
+          onReportLost: () {
+            final navegador = Navigator.of(context);
+            navegador.pop();
+            // HU9 E4: por defecto abre "Registrar robo / extravío" del préstamo.
+            (onReportLost ??
+                () => mostrarReportarRoboExtravio(
+                  navegador.context,
+                  prestamo: value,
+                ))();
+          },
         ),
         AsyncError(:final error) => _ModalError(
           error: error,
