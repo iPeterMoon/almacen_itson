@@ -12,8 +12,6 @@ import 'package:almacen_itson/features/prestamos/presentacion/registrar_devoluci
 import 'package:almacen_itson/features/prestamos/presentacion/widgets/etiqueta_seguimiento.dart';
 import 'package:almacen_itson/features/prestamos/presentacion/widgets/prestamo_detalle_modal.dart';
 import 'package:almacen_itson/features/prestamos/presentacion/widgets/registrar_devolucion_dialogo.dart';
-import 'package:almacen_itson/features/ventanilla/datos/boletas_repositorio.dart'
-    show formatearHoraFecha;
 import 'package:almacen_itson/features/ventanilla/presentacion/entrega_controlador.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -220,7 +218,7 @@ void main() {
     });
 
     testWidgets(
-      'funcional: no pide descripción y manda observaciones y la fecha actual',
+      'funcional: no pide descripción y manda las observaciones, sin fecha',
       (tester) async {
         final repo = PrestamosRepoFalso();
         final c = await _abrir(tester, repo);
@@ -234,10 +232,10 @@ void main() {
 
         final envio = repo.devoluciones.single;
         expect(envio.prestamoId, 1);
+        // La fecha y hora no se manda: la registra el servidor (HU9 E1).
         expect(envio.solicitud.toJson(), {
           'condicion': 'BUEN_ESTADO',
           'observaciones': 'Se entregó con estuche',
-          'devueltoEn': '2026-10-19T15:00:00.000Z',
           'firmaEntrega': 'AQID',
           'firmaRecibe': 'AQID',
         });
@@ -245,76 +243,54 @@ void main() {
     );
   });
 
-  group('fecha y hora de devolución', () {
-    testWidgets('se puede cambiar con el calendario y el reloj', (
+  group('fecha y hora de devolución (HU9 E1)', () {
+    testWidgets('muestra la fecha y hora actual y no se puede cambiar', (
       tester,
     ) async {
-      final repo = PrestamosRepoFalso();
-      final c = await _abrir(tester, repo);
-      _firmarAmbos(c);
-      final inicial = _control(c).state.devueltoEn.toLocal();
+      await _abrir(tester, PrestamosRepoFalso());
 
-      await tester.tap(find.byKey(const ValueKey('fechaDevolucion')));
-      await tester.pumpAndSettle();
-      // Calendario: se elige el día 18 del mismo mes.
-      await tester.tap(find.text('18'));
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
-      // Reloj: se deja la misma hora.
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
-
-      final elegida = DateTime(
-        inicial.year,
-        inicial.month,
-        18,
-        inicial.hour,
-        inicial.minute,
-      );
-      expect(_control(c).state.devueltoEn, elegida);
+      expect(find.text('08:00 a.m. 19/10/2026'), findsOneWidget);
       expect(
-        find.text(formatearHoraFecha(elegida.toUtc().toIso8601String())),
+        find.text('Se registra automáticamente al confirmar la devolución.'),
         findsOneWidget,
       );
 
-      await _confirmar(tester);
+      // Tocarla no abre ningún calendario ni reloj.
+      await tester.tap(find.byKey(const ValueKey('fechaDevolucion')));
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsNothing);
+      expect(find.byType(TimePickerDialog), findsNothing);
       expect(
-        repo.devoluciones.single.solicitud.toJson()['devueltoEn'],
-        elegida.toUtc().toIso8601String(),
+        find.byType(InkWell).evaluate().where((e) {
+          final w = e.widget as InkWell;
+          return w.key == const ValueKey('fechaDevolucion');
+        }),
+        isEmpty,
       );
     });
 
-    testWidgets('no permite una fecha futura', (tester) async {
-      final repo = PrestamosRepoFalso();
-      final c = await _abrir(tester, repo);
-      _firmarAmbos(c);
-      _control(c).setDevueltoEn(DateTime.utc(2026, 10, 20, 15));
-      await tester.pump();
+    testWidgets(
+      'el resumen muestra la fecha que registró el servidor, no la de la tableta',
+      (tester) async {
+        // La tableta marca 08:00 a.m.; el servidor registró las 08:04 a.m.
+        final repo = PrestamosRepoFalso()
+          ..resultadoDevolucion = const ResultadoDevolucion(
+            devolucionId: 16,
+            folio: 'DEV-2026-0016',
+            diasRetraso: 0,
+            estadoActivo: EstadoActivoDevuelto.disponible,
+            devueltoEn: '2026-10-19T15:04:00.000Z',
+          );
+        final c = await _abrir(tester, repo);
+        _firmarAmbos(c);
 
-      await _confirmar(tester);
+        await _confirmar(tester);
 
-      expect(find.text(mensajeFechaFutura), findsOneWidget);
-      expect(repo.devoluciones, isEmpty);
-    });
-
-    testWidgets('no permite una fecha anterior al préstamo', (tester) async {
-      final repo = PrestamosRepoFalso();
-      final c = await _abrir(tester, repo);
-      _firmarAmbos(c);
-      // El préstamo fue el 17/10 a las 15:57 UTC.
-      _control(c).setDevueltoEn(DateTime.utc(2026, 10, 17, 10));
-      await tester.pump();
-
-      await _confirmar(tester);
-
-      expect(find.text(mensajeFechaAntesDelPrestamo), findsOneWidget);
-      expect(repo.devoluciones, isEmpty);
-
-      // Al cambiarla, el aviso se quita.
-      _control(c).setDevueltoEn(DateTime.utc(2026, 10, 18, 10));
-      await tester.pump();
-      expect(find.text(mensajeFechaAntesDelPrestamo), findsNothing);
-    });
+        expect(find.text('Devolución registrada'), findsOneWidget);
+        expect(find.text('08:04 a.m. 19/10/2026'), findsOneWidget);
+        expect(find.text('08:00 a.m. 19/10/2026'), findsNothing);
+      },
+    );
   });
 
   group('envío', () {
@@ -425,25 +401,26 @@ void main() {
       expect(find.text('A tiempo'), findsNothing);
     });
 
-    testWidgets('si la respuesta no trae la fecha, usa la que se mandó', (
-      tester,
-    ) async {
-      final repo = PrestamosRepoFalso()
-        ..resultadoDevolucion = const ResultadoDevolucion(
-          devolucionId: 15,
-          folio: 'DEV-2026-0015',
-          diasRetraso: 0,
-          estadoActivo: EstadoActivoDevuelto.disponible,
-        );
-      final c = await _abrir(tester, repo);
-      _firmarAmbos(c);
+    testWidgets(
+      'si la respuesta no trae la fecha, usa la hora del dispositivo',
+      (tester) async {
+        final repo = PrestamosRepoFalso()
+          ..resultadoDevolucion = const ResultadoDevolucion(
+            devolucionId: 15,
+            folio: 'DEV-2026-0015',
+            diasRetraso: 0,
+            estadoActivo: EstadoActivoDevuelto.disponible,
+          );
+        final c = await _abrir(tester, repo);
+        _firmarAmbos(c);
 
-      await _confirmar(tester);
+        await _confirmar(tester);
 
-      // Se mandó la fecha actual del reloj de la prueba (19/10 08:00 a.m.).
-      expect(find.text('Devolución registrada'), findsOneWidget);
-      expect(find.text('08:00 a.m. 19/10/2026'), findsOneWidget);
-    });
+        // Reloj de la prueba: 19/10 08:00 a.m.
+        expect(find.text('Devolución registrada'), findsOneWidget);
+        expect(find.text('08:00 a.m. 19/10/2026'), findsOneWidget);
+      },
+    );
 
     testWidgets('"Volver a préstamos" cierra el diálogo', (tester) async {
       final c = await _abrir(tester, PrestamosRepoFalso());

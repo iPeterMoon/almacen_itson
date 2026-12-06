@@ -13,13 +13,9 @@ class SolicitudDevolucion {
     required this.firmaRecibe,
     this.descripcionDano,
     this.observaciones,
-    this.devueltoEn,
   });
 
   final CondicionDevolucion condicion;
-
-  /// Fecha y hora de la devolución. null = el servidor usa la hora actual.
-  final DateTime? devueltoEn;
 
   /// Obligatoria si la condición es [CondicionDevolucion.danado].
   final String? descripcionDano;
@@ -40,9 +36,8 @@ class SolicitudDevolucion {
       if (condicion == CondicionDevolucion.danado && descripcion.isNotEmpty)
         'descripcionDano': descripcion,
       if (notas.isNotEmpty) 'observaciones': notas,
-      // ISO 8601 en UTC; el servidor la guarda y calcula el retraso con ella.
-      if (devueltoEn != null)
-        'devueltoEn': devueltoEn!.toUtc().toIso8601String(),
+      // La fecha y hora de la devolución no se manda: la registra el servidor al
+      // confirmar (HU9 E1).
       'firmaEntrega': base64Encode(firmaEntrega),
       'firmaRecibe': base64Encode(firmaRecibe),
     };
@@ -85,8 +80,8 @@ class ResultadoDevolucion {
   final int diasRetraso;
   final EstadoActivoDevuelto estadoActivo;
 
-  /// Fecha y hora con que quedó registrada la devolución (ISO 8601). Si un
-  /// servidor anterior no la manda, la app usa la fecha que envió.
+  /// Fecha y hora con que el servidor registró la devolución (ISO 8601). Si un
+  /// servidor anterior no la manda, la app usa la hora del dispositivo.
   final String? devueltoEn;
 
   factory ResultadoDevolucion.fromJson(Map<String, dynamic> json) =>

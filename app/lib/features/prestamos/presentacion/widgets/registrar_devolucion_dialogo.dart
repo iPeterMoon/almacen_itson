@@ -154,7 +154,7 @@ class _Formulario extends ConsumerWidget {
                 ),
         ),
         const SizedBox(height: 20),
-        _CampoFechaDevolucion(prestamo: prestamo, estado: e, controlador: c),
+        const _FechaDevolucion(),
         const SizedBox(height: 20),
         BloqueFirma(
           etiqueta: 'Entregado por:',
@@ -225,49 +225,15 @@ class _Formulario extends ConsumerWidget {
   }
 }
 
-/// "Fecha y hora de devolución" del Figma: empieza con la fecha y hora actuales y,
-/// al tocarlo, se elige otro día (calendario) y otra hora (reloj). Solo permite
-/// días entre el préstamo y hoy, igual que la base.
-class _CampoFechaDevolucion extends ConsumerWidget {
-  const _CampoFechaDevolucion({
-    required this.prestamo,
-    required this.estado,
-    required this.controlador,
-  });
-
-  final PrestamoDetalle prestamo;
-  final RegistroDevolucion estado;
-  final RegistrarDevolucionControlador controlador;
-
-  Future<void> _elegir(BuildContext context, WidgetRef ref) async {
-    final ahora = ref.read(relojProvider)().toLocal();
-    final actual = estado.devueltoEn.toLocal();
-    final prestado = DateTime.tryParse(prestamo.prestadoEn)?.toLocal();
-    final primero = prestado == null
-        ? DateTime(ahora.year - 1)
-        : DateTime(prestado.year, prestado.month, prestado.day);
-    final hoy = DateTime(ahora.year, ahora.month, ahora.day);
-    final dia = await showDatePicker(
-      context: context,
-      initialDate: actual.isAfter(hoy) ? hoy : actual,
-      firstDate: primero.isAfter(hoy) ? hoy : primero,
-      lastDate: hoy,
-      helpText: 'Fecha de devolución',
-    );
-    if (dia == null || !context.mounted) return;
-    final hora = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(actual),
-      helpText: 'Hora de devolución',
-    );
-    if (hora == null) return;
-    controlador.setDevueltoEn(
-      DateTime(dia.year, dia.month, dia.day, hora.hour, hora.minute),
-    );
-  }
+/// "Fecha y hora de devolución" del Figma, solo de lectura (HU9 E1): muestra la
+/// fecha y hora actuales y no se puede cambiar. La que queda registrada la pone el
+/// servidor al confirmar, así que no depende del reloj de la tableta.
+class _FechaDevolucion extends ConsumerWidget {
+  const _FechaDevolucion();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final ahora = ref.watch(relojProvider)();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -277,54 +243,35 @@ class _CampoFechaDevolucion extends ConsumerWidget {
         ),
         const SizedBox(height: 6),
         Semantics(
-          button: true,
-          label: 'Cambiar fecha y hora de devolución',
-          child: InkWell(
+          readOnly: true,
+          label: 'Fecha y hora de devolución',
+          child: Container(
             key: const ValueKey('fechaDevolucion'),
-            onTap: estado.enviando ? null : () => _elegir(context, ref),
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: estado.errorFecha == null
-                      ? Colores.bordeCampo
-                      : Colores.peligro,
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colores.filaAlterna,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colores.bordeCampo),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    formatearHoraFecha(ahora.toUtc().toIso8601String()),
+                    style: const TextStyle(color: Colores.texto),
+                  ),
                 ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      formatearHoraFecha(
-                        estado.devueltoEn.toUtc().toIso8601String(),
-                      ),
-                      style: const TextStyle(color: Colores.texto),
-                    ),
-                  ),
-                  const Icon(
-                    Icons.calendar_today_outlined,
-                    color: Colores.textoSuave,
-                    size: 20,
-                  ),
-                ],
-              ),
+                const Icon(Icons.schedule, color: Colores.textoSuave, size: 20),
+              ],
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
+        const Padding(
+          padding: EdgeInsets.only(top: 4),
           child: Text(
-            estado.errorFecha ??
-                'Se toma la fecha y hora actual; tócala para cambiarla.',
-            style: TextStyle(
-              fontSize: 12,
-              color: estado.errorFecha == null
-                  ? Colores.textoSuave
-                  : Colores.peligro,
-            ),
+            'Se registra automáticamente al confirmar la devolución.',
+            style: TextStyle(fontSize: 12, color: Colores.textoSuave),
           ),
         ),
       ],

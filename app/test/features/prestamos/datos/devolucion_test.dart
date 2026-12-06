@@ -45,17 +45,6 @@ void main() {
       expect(json['observaciones'], 'Se entregó con estuche');
     });
 
-    test('manda la fecha y hora de devolución en ISO 8601 UTC', () {
-      final json = SolicitudDevolucion(
-        condicion: CondicionDevolucion.buenEstado,
-        devueltoEn: DateTime.utc(2026, 11, 24, 20, 15),
-        firmaEntrega: _entrega,
-        firmaRecibe: _recibe,
-      ).toJson();
-
-      expect(json['devueltoEn'], '2026-11-24T20:15:00.000Z');
-    });
-
     test('observaciones vacías no se mandan', () {
       final json = SolicitudDevolucion(
         condicion: CondicionDevolucion.buenEstado,
