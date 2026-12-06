@@ -10,6 +10,7 @@ import '../../../ventanilla/datos/boletas_repositorio.dart'
 import '../../datos/prestamo_detalle.dart';
 import '../prestamo_detalle_controlador.dart';
 import 'etiqueta_seguimiento.dart';
+import 'registrar_devolucion_dialogo.dart';
 
 /// Barrier del modal: fondo oscuro semitransparente cubriendo toda la pantalla.
 const _barrierColor = Color(0x66000000); // rgba(0,0,0,0.4)
@@ -547,12 +548,16 @@ Future<void> showPrestamoDetalleModal(
     builder: (ctx) => PrestamoDetalleModal(
       isOpen: isOpen,
       loan: loan,
-      onRegisterReturn: onRegisterReturn == null
-          ? null
-          : () {
-              Navigator.of(ctx).pop();
-              onRegisterReturn();
-            },
+      onRegisterReturn: () {
+        final navegador = Navigator.of(ctx);
+        navegador.pop();
+        // HU9: por defecto abre "Registrar devolución" del préstamo.
+        (onRegisterReturn ??
+            () => mostrarRegistrarDevolucion(
+              navegador.context,
+              prestamo: loan,
+            ))();
+      },
       onReportLost: onReportLost == null
           ? null
           : () {
@@ -616,12 +621,16 @@ class _PrestamoDetalleModalPorId extends ConsumerWidget {
         AsyncData(:final value) => PrestamoDetalleModal.wrap(
           loan: value,
           onClose: onClose,
-          onRegisterReturn: onRegisterReturn == null
-              ? null
-              : () {
-                  Navigator.of(context).pop();
-                  onRegisterReturn!();
-                },
+          onRegisterReturn: () {
+            final navegador = Navigator.of(context);
+            navegador.pop();
+            // HU9: por defecto abre "Registrar devolución" del préstamo.
+            (onRegisterReturn ??
+                () => mostrarRegistrarDevolucion(
+                  navegador.context,
+                  prestamo: value,
+                ))();
+          },
           onReportLost: onReportLost == null
               ? null
               : () {

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:almacen_itson/core/errores/error_negocio.dart';
+import 'package:almacen_itson/features/prestamos/datos/devolucion.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamo.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamo_detalle.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamos_repositorio.dart';
@@ -201,6 +202,35 @@ class PrestamosRepoFalso extends PrestamosRepositorio {
       devueltoEn: p.devueltoEn,
       diasPrestamo: 3,
     );
+  }
+
+  /// Devoluciones recibidas (HU9), con el id del préstamo.
+  final devoluciones = <({int prestamoId, SolicitudDevolucion solicitud})>[];
+
+  /// Respuesta de la próxima devolución.
+  ResultadoDevolucion resultadoDevolucion = const ResultadoDevolucion(
+    devolucionId: 12,
+    folio: 'DEV-2026-0012',
+    diasRetraso: 0,
+    estadoActivo: EstadoActivoDevuelto.disponible,
+    devueltoEn: '2026-10-19T15:00:00.000Z',
+  );
+
+  /// Si no es null, la devolución falla con este error.
+  ErrorNegocio? errorDevolucion;
+
+  /// Si no es null, la devolución espera a que se complete.
+  Completer<void>? devolucionPendiente;
+
+  @override
+  Future<ResultadoDevolucion> registrarDevolucion(
+    int prestamoId,
+    SolicitudDevolucion solicitud,
+  ) async {
+    devoluciones.add((prestamoId: prestamoId, solicitud: solicitud));
+    await devolucionPendiente?.future;
+    if (errorDevolucion != null) throw errorDevolucion!;
+    return resultadoDevolucion;
   }
 
   @override

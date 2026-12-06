@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errores/error_negocio.dart';
 import '../../../core/red/cliente_api.dart';
+import 'devolucion.dart';
 import 'prestamo.dart';
 import 'prestamo_detalle.dart';
 
@@ -59,6 +60,25 @@ class PrestamosRepositorio {
     try {
       final respuesta = await _dio.get<Map<String, dynamic>>('/prestamos/$id');
       return PrestamoDetalle.fromJson(respuesta.data ?? const {});
+    } on DioException catch (e) {
+      throw ErrorNegocio.desdeDio(e);
+    }
+  }
+
+  /// Registra la devolución de un préstamo (POST /prestamos/:id/devolucion, HU9).
+  /// El servidor genera el folio DEV-, calcula los días de retraso, cierra el
+  /// préstamo y deja el activo DISPONIBLE o EN_REPARACION. Errores que se muestran
+  /// tal cual: 409 PRESTAMO_CERRADO, 404 PRESTAMO_NO_EXISTE, 422 FIRMA_INVALIDA, 400.
+  Future<ResultadoDevolucion> registrarDevolucion(
+    int prestamoId,
+    SolicitudDevolucion solicitud,
+  ) async {
+    try {
+      final respuesta = await _dio.post<Map<String, dynamic>>(
+        '/prestamos/$prestamoId/devolucion',
+        data: solicitud.toJson(),
+      );
+      return ResultadoDevolucion.fromJson(respuesta.data ?? const {});
     } on DioException catch (e) {
       throw ErrorNegocio.desdeDio(e);
     }
