@@ -26,7 +26,8 @@ export interface ResultadoDevolucion {
   folio: string;
   diasRetraso: number;
   estadoActivo: string;
-  // Fecha y hora con la que quedó registrada la devolución (ISO 8601).
+  // Fecha y hora con la que quedó registrada la devolución (ISO 8601). La pone la
+  // base al confirmar (HU9 E1); no se captura.
   devueltoEn: string;
 }
 
@@ -89,8 +90,6 @@ export class DevolucionesService {
       p_observaciones: dto.observaciones,
       p_firma_entrega: firmaEntrega.ruta,
       p_firma_recibe: firmaRecibe.ruta,
-      // Sin fecha, la base usa la hora actual.
-      ...(dto.devueltoEn ? { p_devuelto_en: dto.devueltoEn } : {}),
     });
     if (errorRpc) throw parsearErrorBase(errorRpc.message) ?? new Error(errorRpc.message);
 
