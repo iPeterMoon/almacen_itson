@@ -72,6 +72,64 @@ describe('Robo o extravío de préstamos (e2e)', () => {
     expect(res.body).toEqual({ folio: 'ROB-2026-0001' });
   });
 
+  it('manda los datos del incidente a la RPC (AI-103)', async () => {
+    await http()
+      .post(RUTA)
+      .set(autenticado())
+      .send({
+        ...CUERPO,
+        tipo: 'EXTRAVIO',
+        fechaIncidente: '2026-11-24',
+        horaIncidente: '09:15',
+        lugar: ' Taller ',
+      })
+      .expect(201);
+
+    expect(base.rpc).toHaveBeenCalledWith('reportar_robo_extravio', {
+      p_prestamo_id: 40,
+      p_declaracion: CUERPO.declaracion,
+      p_tipo: 'EXTRAVIO',
+      p_fecha_incidente: '2026-11-24',
+      p_hora_incidente: '09:15',
+      p_lugar: 'Taller',
+    });
+  });
+
+  it('responde 400 con datos del incidente inválidos, sin llamar a la base', async () => {
+    for (const extra of [
+      { tipo: 'OTRO' },
+      { fechaIncidente: '24/11/2026' },
+      { horaIncidente: '25:00' },
+      { lugar: 'a'.repeat(101) },
+    ]) {
+      const res = await http()
+        .post(RUTA)
+        .set(autenticado())
+        .send({ ...CUERPO, ...extra })
+        .expect(400);
+      expect(res.body).toMatchObject({ codigo: 'PETICION_INVALIDA' });
+    }
+    expect(base.rpc).not.toHaveBeenCalled();
+  });
+
+  it('responde 422 si la base rechaza la fecha del incidente', async () => {
+    base.funcion('reportar_robo_extravio', () => ({
+      data: null,
+      error: { message: 'FECHA_INCIDENTE_INVALIDA: La fecha del incidente no puede ser futura.' },
+    }));
+
+    const res = await http()
+      .post(RUTA)
+      .set(autenticado())
+      .send({ ...CUERPO, fechaIncidente: '2030-01-01' })
+      .expect(422);
+
+    expect(res.body).toMatchObject({
+      codigo: 'FECHA_INCIDENTE_INVALIDA',
+      mensaje: 'La fecha del incidente no puede ser futura.',
+    });
+  });
+
   it('acepta una declaración corta y la manda sin los espacios de las orillas', async () => {
     await http().post(RUTA).set(autenticado()).send({ declaracion: '  Se perdió  ' }).expect(201);
 

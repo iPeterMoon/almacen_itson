@@ -64,6 +64,53 @@ describe('ReportarRoboExtravioDto', () => {
     expect(await propiedades({ declaracion: `  ${'a'.repeat(255)}  ` })).toEqual([]);
   });
 
+  describe('datos del incidente (AI-103)', () => {
+    const BASE = { declaracion: 'Lo sacaron del carro.' };
+
+    it('acepta tipo, fecha, hora y lugar, y quita los espacios del lugar', async () => {
+      const { dto, errores } = await validar({
+        ...BASE,
+        tipo: 'ROBO',
+        fechaIncidente: '2026-11-24',
+        horaIncidente: '14:30',
+        lugar: '  Estacionamiento norte ',
+      });
+
+      expect(errores).toEqual([]);
+      expect(dto.lugar).toBe('Estacionamiento norte');
+    });
+
+    it('son opcionales; un lugar vacío se trata como ausente', async () => {
+      expect(await propiedades(BASE)).toEqual([]);
+      const { dto, errores } = await validar({ ...BASE, lugar: '   ' });
+      expect(errores).toEqual([]);
+      expect(dto.lugar).toBeUndefined();
+    });
+
+    it('rechaza un tipo distinto de ROBO o EXTRAVIO', async () => {
+      for (const tipo of ['OTRO', 'robo', '']) {
+        expect(await propiedades({ ...BASE, tipo })).toEqual(['tipo']);
+      }
+    });
+
+    it('rechaza una fecha que no es AAAA-MM-DD o no existe', async () => {
+      for (const fechaIncidente of ['24/11/2026', '2026-11-24T10:00:00Z', '2026-02-30', 20261124]) {
+        expect(await propiedades({ ...BASE, fechaIncidente })).toEqual(['fechaIncidente']);
+      }
+    });
+
+    it('rechaza una hora que no es HH:MM de 24 horas', async () => {
+      for (const horaIncidente of ['2:30', '24:00', '14:60', '14:30:00', '2:30 pm']) {
+        expect(await propiedades({ ...BASE, horaIncidente })).toEqual(['horaIncidente']);
+      }
+    });
+
+    it('rechaza un lugar de más de 100 caracteres', async () => {
+      expect(await propiedades({ ...BASE, lugar: 'a'.repeat(100) })).toEqual([]);
+      expect(await propiedades({ ...BASE, lugar: 'a'.repeat(101) })).toEqual(['lugar']);
+    });
+  });
+
   it('rechaza campos que el DTO no declara', async () => {
     expect(await propiedades({ declaracion: 'Se perdió', folio: 'ROB-1' })).toEqual(['folio']);
   });

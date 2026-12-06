@@ -64,6 +64,55 @@ describe('RoboExtravioService', () => {
     expect(resultado).toEqual({ folio: 'ROB-2026-0001' });
   });
 
+  it('manda a la RPC el tipo, la fecha, la hora y el lugar del incidente (AI-103)', async () => {
+    const { servicio, rpc } = crear();
+
+    await servicio.reportar(USUARIO, 40, {
+      ...DTO,
+      tipo: 'ROBO',
+      fechaIncidente: '2026-11-24',
+      horaIncidente: '14:30',
+      lugar: 'Estacionamiento norte',
+    });
+
+    expect(rpc).toHaveBeenCalledWith('reportar_robo_extravio', {
+      p_prestamo_id: 40,
+      p_declaracion: 'Me robaron el taladro del carro.',
+      p_tipo: 'ROBO',
+      p_fecha_incidente: '2026-11-24',
+      p_hora_incidente: '14:30',
+      p_lugar: 'Estacionamiento norte',
+    });
+  });
+
+  it('sin datos del incidente no manda esos parámetros', async () => {
+    const { servicio, rpc } = crear();
+
+    await servicio.reportar(USUARIO, 40, DTO);
+
+    const parametros = (rpc.mock.calls[0] as unknown[])[1] as Record<string, unknown>;
+    expect(Object.keys(parametros).sort()).toEqual(['p_declaracion', 'p_prestamo_id']);
+  });
+
+  it('traduce FECHA_INCIDENTE_INVALIDA de la RPC a 422', async () => {
+    const { servicio } = crear({
+      rpc: {
+        data: null,
+        error: {
+          message: 'FECHA_INCIDENTE_INVALIDA: La fecha del incidente no puede ser futura.',
+        },
+      },
+    });
+
+    await expect(
+      servicio.reportar(USUARIO, 40, { ...DTO, fechaIncidente: '2030-01-01' }),
+    ).rejects.toMatchObject({
+      codigo: 'FECHA_INCIDENTE_INVALIDA',
+      estadoHttp: 422,
+      message: 'La fecha del incidente no puede ser futura.',
+    });
+  });
+
   it('normaliza el campus que devuelve PostgREST como texto', async () => {
     const { servicio, cacheActivos } = crear({
       prestamo: { data: { campus_id: '2' }, error: null },
