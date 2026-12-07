@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errores/error_negocio.dart';
 import '../../ventanilla/presentacion/entrega_controlador.dart'
     show relojProvider;
+import '../../ventanilla/datos/dias_prestamo.dart' show aHoraDeHermosillo;
 import '../datos/prestamo_detalle.dart';
 import '../datos/prestamos_repositorio.dart';
 import '../datos/robo_extravio.dart';
@@ -117,24 +118,34 @@ class ReportarRoboExtravioControlador extends Notifier<RegistroRoboExtravio> {
 
   /// Mensaje de la fecha: falta, es futura o es anterior al préstamo. Las mismas
   /// reglas aplican a la hora, si se capturó.
+  ///
+  /// La fecha y la hora capturadas son de Hermosillo, igual que valida la base. Por
+  /// eso "ahora" y el préstamo se pasan a la hora de Hermosillo con
+  /// [aHoraDeHermosillo] y no con la zona horaria del dispositivo: con la tableta en
+  /// otra zona (por ejemplo UTC) "hoy" sería otro día y el servidor respondería 422.
+  /// Todo se compara como valores de reloj de Hermosillo (marcados como UTC).
   String? errorFecha(PrestamoDetalle prestamo) {
     if (!state.intentoEnviar) return null;
     final dia = state.fecha;
     if (dia == null) return mensajeFaltaFecha;
-    final momento = DateTime(
+    final momento = DateTime.utc(
       dia.year,
       dia.month,
       dia.day,
       state.hora ?? 0,
       state.minuto ?? 0,
     );
-    final ahora = ref.read(relojProvider)().toLocal();
-    if (momento.isAfter(ahora)) return mensajeFechaFuturaIncidente;
-    final prestado = DateTime.tryParse(prestamo.prestadoEn)?.toLocal();
-    if (prestado != null) {
-      // Sin hora solo se compara el día; con hora, el momento exacto.
+    final ahora = aHoraDeHermosillo(ref.read(relojProvider)());
+    // Sin hora solo se compara el día; con hora, el momento exacto.
+    final limiteFuturo = state.hora == null
+        ? DateTime.utc(ahora.year, ahora.month, ahora.day)
+        : ahora;
+    if (momento.isAfter(limiteFuturo)) return mensajeFechaFuturaIncidente;
+    final iso = DateTime.tryParse(prestamo.prestadoEn);
+    if (iso != null) {
+      final prestado = aHoraDeHermosillo(iso);
       final limite = state.hora == null
-          ? DateTime(prestado.year, prestado.month, prestado.day)
+          ? DateTime.utc(prestado.year, prestado.month, prestado.day)
           : prestado;
       if (momento.isBefore(limite)) {
         return mensajeFechaAntesDelPrestamoIncidente;
@@ -166,25 +177,34 @@ class ReportarRoboExtravioControlador extends Notifier<RegistroRoboExtravio> {
     );
 
     state = state.copyWith(enviando: true);
+    // Si el diálogo se cierra mientras se envía (por ejemplo con "atrás"), este
+    // controlador se descarta (autoDispose) y su ref ya no se puede usar después
+    // del await. El contenedor sí sigue vivo: con él se recargan las listas aunque
+    // el diálogo ya no esté.
+    final contenedor = ref.container;
     try {
       final folio = await ref
           .read(proveedorPrestamosRepositorio)
           .reportarRoboExtravio(prestamo.id, declaracion);
-      state = state.copyWith(enviando: false, folio: folio);
       // El préstamo se cerró y el activo salió de los disponibles.
-      ref
+      contenedor
         ..invalidate(panelPrestamosProvider)
         ..invalidate(equipoNoDevueltoProvider)
         ..invalidate(historialPrestamosProvider)
         ..invalidate(proveedorPrestamoDetalle(prestamo.id));
+      if (ref.mounted) state = state.copyWith(enviando: false, folio: folio);
       return true;
     } on ErrorNegocio catch (e) {
-      state = state.copyWith(enviando: false, error: e.mensaje);
+      if (ref.mounted) {
+        state = state.copyWith(enviando: false, error: e.mensaje);
+      }
     } catch (_) {
-      state = state.copyWith(
-        enviando: false,
-        error: 'No se pudo registrar el robo o extravío. Intenta de nuevo.',
-      );
+      if (ref.mounted) {
+        state = state.copyWith(
+          enviando: false,
+          error: 'No se pudo registrar el robo o extravío. Intenta de nuevo.',
+        );
+      }
     }
     return false;
   }

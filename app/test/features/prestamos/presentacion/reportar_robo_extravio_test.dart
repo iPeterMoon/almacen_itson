@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:almacen_itson/arranque.dart';
 import 'package:almacen_itson/core/errores/error_negocio.dart';
 import 'package:almacen_itson/core/tema/tema.dart';
@@ -337,6 +339,140 @@ void main() {
 
     expect(find.text('Datos del incidente'), findsNothing);
     expect(repo.reportesRobo, isEmpty);
+  });
+
+  group('fechas en hora de Hermosillo, no del dispositivo', () {
+    // Reloj: 20/10/2026 03:00 UTC = 19/10/2026 08:00 p.m. en Hermosillo.
+    // Préstamo: 18/10/2026 06:30 UTC = 17/10/2026 11:30 p.m. en Hermosillo.
+    const prestamoNocturno = PrestamoDetalle(
+      id: 2,
+      folio: 'PRE-2026-0002',
+      campusId: 1,
+      estado: 'ACTIVO',
+      seguimiento: SeguimientoPrestamo.vencido,
+      cumplimiento: 'VENCIDO',
+      activo: PrestamoDetalleActivo(
+        id: 9,
+        codigo: '912391',
+        nombre: 'Rotomartillo',
+        modelo: 'DCF887D2',
+        numeroSerie: '2023351982',
+      ),
+      solicitante: PrestamoSolicitante(
+        trabajadorId: 15,
+        nombre: 'Mario Acosta',
+      ),
+      prestadoEn: '2026-10-18T06:30:00.000Z',
+      fechaPrevista: '2026-10-19T06:30:00.000Z',
+      diasPrestamo: 1,
+    );
+
+    ProviderContainer crear() {
+      final c = ProviderContainer(
+        overrides: [
+          proveedorPrestamosRepositorio.overrideWithValue(PrestamosRepoFalso()),
+          relojProvider.overrideWithValue(() => DateTime.utc(2026, 10, 20, 3)),
+        ],
+      );
+      addTearDown(c.dispose);
+      c.listen(reportarRoboExtravioProvider, (_, _) {});
+      return c;
+    }
+
+    String? errorCon(ProviderContainer c, DateTime dia, {int? hora}) {
+      _control(c)
+        ..setFecha(dia)
+        ..setHora(hora, hora == null ? null : 0)
+        ..elegirTipo(TipoIncidente.robo)
+        ..setLugar('Taller')
+        ..setDescripcion('Se perdió.')
+        ..setConfirmado(true);
+      // Marca el intento de envío sin mandar nada (la fecha se valida primero).
+      c.read(reportarRoboExtravioProvider.notifier).state = c
+          .read(reportarRoboExtravioProvider)
+          .copyWith(intentoEnviar: true);
+      return _control(c).errorFecha(prestamoNocturno);
+    }
+
+    test('"hoy" es el día de Hermosillo aunque en UTC ya sea mañana', () {
+      final c = crear();
+      expect(errorCon(c, DateTime(2026, 10, 19)), isNull);
+      expect(errorCon(c, DateTime(2026, 10, 20)), mensajeFechaFuturaIncidente);
+    });
+
+    test('la hora futura se compara con la hora de Hermosillo', () {
+      final c = crear();
+      expect(errorCon(c, DateTime(2026, 10, 19), hora: 19), isNull);
+      expect(
+        errorCon(c, DateTime(2026, 10, 19), hora: 21),
+        mensajeFechaFuturaIncidente,
+      );
+    });
+
+    test('el día real del préstamo (11:30 p.m. en Hermosillo) se acepta', () {
+      final c = crear();
+      expect(errorCon(c, DateTime(2026, 10, 17)), isNull);
+      expect(
+        errorCon(c, DateTime(2026, 10, 16)),
+        mensajeFechaAntesDelPrestamoIncidente,
+      );
+    });
+  });
+
+  test('si el diálogo se cierra mientras se envía, no falla y sí recarga las listas', () async {
+    final repo = PrestamosRepoFalso()..roboPendiente = Completer<void>();
+    final c = ProviderContainer(
+      overrides: [proveedorPrestamosRepositorio.overrideWithValue(repo)],
+    );
+    addTearDown(c.dispose);
+    final sub = c.listen(reportarRoboExtravioProvider, (_, _) {});
+    c.listen(panelPrestamosProvider, (_, _) {});
+    await c.read(panelPrestamosProvider.future);
+    final antes = repo.panelPedidos.length;
+
+    final control = _control(c)
+      ..elegirTipo(TipoIncidente.robo)
+      ..setFecha(DateTime(2026, 10, 18))
+      ..setLugar('Taller')
+      ..setDescripcion('Se perdió.')
+      ..setConfirmado(true);
+    final envio = control.registrar(_prestamo);
+
+    // Se cierra el diálogo: nadie escucha y el controlador se descarta.
+    sub.close();
+    await Future<void>.delayed(Duration.zero);
+    repo.roboPendiente!.complete();
+
+    expect(await envio, isTrue);
+    await c.read(panelPrestamosProvider.future);
+    expect(repo.panelPedidos.length, greaterThan(antes));
+  });
+
+  testWidgets('mientras se envía, "atrás" no cierra el diálogo', (
+    tester,
+  ) async {
+    final repo = PrestamosRepoFalso()..roboPendiente = Completer<void>();
+    final c = await _abrir(tester, repo);
+    await _llenar(tester, c);
+    await _confirmarCasilla(tester);
+
+    await tester.pump();
+    final boton = find.widgetWithText(
+      FilledButton,
+      'Registrar robo / extravío',
+    );
+    await tester.ensureVisible(boton);
+    await tester.tap(boton);
+    await tester.pump();
+    expect(_control(c).state.enviando, isTrue);
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('Datos del incidente'), findsOneWidget);
+
+    repo.roboPendiente!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('ROB-2026-0001'), findsOneWidget);
   });
 
   test('al registrar se recargan los préstamos activos', () async {

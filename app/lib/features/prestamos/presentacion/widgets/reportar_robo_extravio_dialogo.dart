@@ -7,6 +7,7 @@ import '../../../../core/validacion/sin_emojis.dart';
 import '../../../../core/widgets/componentes.dart';
 import '../../../ventanilla/datos/boletas_repositorio.dart'
     show formatearHoraFecha;
+import '../../../ventanilla/datos/dias_prestamo.dart' show aHoraDeHermosillo;
 import '../../../ventanilla/presentacion/entrega_controlador.dart'
     show relojProvider;
 import '../../datos/prestamo_detalle.dart';
@@ -41,17 +42,25 @@ class ReportarRoboExtravioDialogo extends ConsumerWidget {
     final folio = ref.watch(
       reportarRoboExtravioProvider.select((e) => e.folio),
     );
-    return Dialog(
-      backgroundColor: Colors.white,
-      insetPadding: const EdgeInsets.all(24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(28),
-          child: folio == null
-              ? _Formulario(prestamo: prestamo)
-              : _Resultado(prestamo: prestamo, folio: folio),
+    final enviando = ref.watch(
+      reportarRoboExtravioProvider.select((e) => e.enviando),
+    );
+    // Mientras se envía no se puede cerrar ni con "atrás" (Android o navegador):
+    // así el reporte termina con su folio a la vista.
+    return PopScope(
+      canPop: !enviando,
+      child: Dialog(
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.all(24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(28),
+            child: folio == null
+                ? _Formulario(prestamo: prestamo)
+                : _Resultado(prestamo: prestamo, folio: folio),
+          ),
         ),
       ),
     );
@@ -293,12 +302,14 @@ class _Formulario extends ConsumerWidget {
     );
   }
 
-  // Solo días entre el préstamo y hoy.
+  // Solo días entre el préstamo y hoy, contados en hora de Hermosillo (como la
+  // base), no con la zona horaria del dispositivo.
   Future<void> _elegirFecha(BuildContext context, WidgetRef ref) async {
     final c = ref.read(reportarRoboExtravioProvider.notifier);
-    final ahora = ref.read(relojProvider)().toLocal();
+    final ahora = aHoraDeHermosillo(ref.read(relojProvider)());
     final hoy = DateTime(ahora.year, ahora.month, ahora.day);
-    final prestado = DateTime.tryParse(prestamo.prestadoEn)?.toLocal();
+    final iso = DateTime.tryParse(prestamo.prestadoEn);
+    final prestado = iso == null ? null : aHoraDeHermosillo(iso);
     var primero = prestado == null
         ? DateTime(ahora.year - 1)
         : DateTime(prestado.year, prestado.month, prestado.day);
@@ -319,8 +330,9 @@ class _Formulario extends ConsumerWidget {
     final e = ref.read(reportarRoboExtravioProvider);
     final hora = await showTimePicker(
       context: context,
+      // Por defecto, la hora actual de Hermosillo.
       initialTime: e.hora == null
-          ? TimeOfDay.fromDateTime(ref.read(relojProvider)().toLocal())
+          ? TimeOfDay.fromDateTime(aHoraDeHermosillo(ref.read(relojProvider)()))
           : TimeOfDay(hour: e.hora!, minute: e.minuto ?? 0),
       helpText: 'Hora del incidente',
     );

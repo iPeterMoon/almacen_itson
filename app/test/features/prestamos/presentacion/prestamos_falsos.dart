@@ -232,12 +232,16 @@ class PrestamosRepoFalso extends PrestamosRepositorio {
   /// Si no es null, el reporte de robo/extravío falla con este error.
   ErrorNegocio? errorRobo;
 
+  /// Si no es null, el reporte de robo/extravío espera a que se complete.
+  Completer<void>? roboPendiente;
+
   @override
   Future<String> reportarRoboExtravio(
     int prestamoId,
     DeclaracionRoboExtravio declaracion,
   ) async {
     reportesRobo.add((prestamoId: prestamoId, cuerpo: declaracion.toJson()));
+    await roboPendiente?.future;
     if (errorRobo != null) throw errorRobo!;
     return folioRobo;
   }

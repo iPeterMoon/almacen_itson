@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:almacen_itson/arranque.dart';
@@ -433,6 +434,55 @@ void main() {
       expect(find.text('Devolución registrada'), findsNothing);
       expect(find.text('Abrir'), findsOneWidget);
     });
+  });
+
+  test('si el diálogo se cierra mientras se envía, no falla y sí recarga las listas', () async {
+    final repo = PrestamosRepoFalso()..devolucionPendiente = Completer<void>();
+    final c = ProviderContainer(
+      overrides: [proveedorPrestamosRepositorio.overrideWithValue(repo)],
+    );
+    addTearDown(c.dispose);
+    final sub = c.listen(registrarDevolucionProvider, (_, _) {});
+    c.listen(panelPrestamosProvider, (_, _) {});
+    await c.read(panelPrestamosProvider.future);
+    final antes = repo.panelPedidos.length;
+
+    final control = _control(c)
+      ..setFirmaEntrega(_png)
+      ..setFirmaRecibe(_png);
+    final envio = control.confirmar(_prestamo);
+
+    // Se cierra el diálogo: nadie escucha y el controlador se descarta.
+    sub.close();
+    await Future<void>.delayed(Duration.zero);
+    repo.devolucionPendiente!.complete();
+
+    expect(await envio, isTrue);
+    await c.read(panelPrestamosProvider.future);
+    expect(repo.panelPedidos.length, greaterThan(antes));
+  });
+
+  testWidgets('mientras se envía, "atrás" no cierra el diálogo', (
+    tester,
+  ) async {
+    final repo = PrestamosRepoFalso()..devolucionPendiente = Completer<void>();
+    final c = await _abrir(tester, repo);
+    _firmarAmbos(c);
+    await tester.pump();
+
+    final boton = find.widgetWithText(FilledButton, 'Confirmar devolución');
+    await tester.ensureVisible(boton);
+    await tester.tap(boton);
+    await tester.pump();
+    expect(_control(c).state.enviando, isTrue);
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('Registrar devolución'), findsOneWidget);
+
+    repo.devolucionPendiente!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Devolución registrada'), findsOneWidget);
   });
 
   test(
