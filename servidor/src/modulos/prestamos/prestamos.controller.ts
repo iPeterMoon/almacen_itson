@@ -33,6 +33,7 @@ import { DevolucionesService } from './devoluciones.service';
 import { ExportarPrestamosDto } from './dto/exportar-prestamos.dto';
 import { HistorialPrestamosDto } from './dto/historial-prestamos.dto';
 import { PanelPrestamosDto } from './dto/panel-prestamos.dto';
+import { PrestamosActivosDto } from './dto/prestamos-activos.dto';
 import { RegistrarDevolucionDto } from './dto/registrar-devolucion.dto';
 import { ReportarRoboExtravioDto } from './dto/reportar-robo-extravio.dto';
 import { LIMITE_EXPORTACION_PRESTAMOS, PrestamosService } from './prestamos.service';
@@ -214,6 +215,61 @@ export class PrestamosController {
     respuesta.setHeader('Content-Disposition', `attachment; filename="prestamos-${fecha}.xlsx"`);
     respuesta.setHeader('X-Total-Resultados', String(total));
     respuesta.send(archivo);
+  }
+
+  // HU9. Sin @Roles, igual que el panel. También va antes de @Get(':id'), por la
+  // misma razón que el historial.
+  @Get('activos')
+  @ApiOperation({
+    summary: 'Busca préstamos activos por código, herramienta o solicitante (HU9)',
+    description:
+      'Solo préstamos en estado ACTIVO (VIGENTE, PROXIMO_A_VENCER o VENCIDO) de los campus ' +
+      'del usuario, del más reciente al más antiguo. q busca en el código del activo, el ' +
+      'nombre de la herramienta y el solicitante (custodio), parcial y sin distinguir ' +
+      'mayúsculas ni acentos; pagina y porPagina (8 por defecto, máximo 50). Cada préstamo ' +
+      'trae custodio, herramienta, fecha de préstamo, fecha prevista y días de retraso al ' +
+      'día de hoy en Hermosillo: diasRetraso viene en VENCIDO y es null si aún no vence. ' +
+      'Sin coincidencias responde 200 con datos [] y total 0.',
+  })
+  @ApiOkResponse({
+    description: 'Página de préstamos activos con el total de coincidencias.',
+    schema: {
+      example: {
+        datos: [
+          {
+            id: 40,
+            folio: 'PRE-2026-0040',
+            trabajadorId: 15,
+            custodio: 'Juan Pérez Soto',
+            herramienta: 'Taladro inalámbrico',
+            codigo: 'TAL-001',
+            modelo: 'DCD771',
+            numeroSerie: 'SN-TAL-001',
+            prestadoEn: '2026-11-25T16:00:00.000Z',
+            fechaPrevista: '2026-11-30T16:00:00.000Z',
+            seguimiento: 'VENCIDO',
+            diasRestantes: null,
+            diasRetraso: 2,
+          },
+        ],
+        total: 1,
+        pagina: 1,
+        porPagina: 8,
+      },
+    },
+  })
+  @ApiBadRequestResponse({
+    description: 'Texto de búsqueda inválido o paginación fuera de rango.',
+    schema: {
+      example: {
+        codigo: 'PETICION_INVALIDA',
+        mensaje: 'La petición tiene datos inválidos.',
+        detalles: ['q must be longer than or equal to 2 characters'],
+      },
+    },
+  })
+  activos(@UsuarioActual() usuario: UsuarioAutenticado, @Query() dto: PrestamosActivosDto) {
+    return this.prestamos.activos(usuario.token, dto);
   }
 
   @Get(':id')

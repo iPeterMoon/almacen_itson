@@ -6,6 +6,7 @@ import { SupabaseService } from '../../supabase/supabase.service';
 import { ExportarPrestamosDto } from './dto/exportar-prestamos.dto';
 import { HistorialPrestamosDto } from './dto/historial-prestamos.dto';
 import { PanelPrestamosDto, SEGUIMIENTOS_PANEL, SeguimientoPanel } from './dto/panel-prestamos.dto';
+import { PrestamosActivosDto } from './dto/prestamos-activos.dto';
 
 // Préstamo activo tal como lo muestra el panel (HU10 E1-E3). diasRestantes solo
 // viene en VIGENTE y PROXIMO_A_VENCER; diasRetraso solo en VENCIDO.
@@ -31,6 +32,13 @@ export interface PanelPrestamos {
   pagina: number;
   porPagina: number;
   conteos: Record<SeguimientoPanel, number>;
+}
+
+export interface PrestamosActivos {
+  datos: PrestamoPanel[];
+  total: number;
+  pagina: number;
+  porPagina: number;
 }
 
 export type CumplimientoPrestamo =
@@ -197,6 +205,37 @@ export class PrestamosService {
       pagina,
       porPagina,
       conteos,
+    };
+  }
+
+  // HU9: búsqueda de préstamos activos para elegir cuál se devuelve o se reporta.
+  // Pide solo los seguimientos del panel (VIGENTE, PROXIMO_A_VENCER y VENCIDO), que
+  // la RPC traduce a estado ACTIVO; buscar_prestamos limita a los campus del usuario
+  // y busca el texto en el código del activo, la herramienta y el solicitante.
+  async activos(token: string, dto: PrestamosActivosDto): Promise<PrestamosActivos> {
+    const pagina = dto.pagina ?? 1;
+    const porPagina = dto.porPagina ?? LIMITE_LISTA_POR_DEFECTO;
+    const cliente = this.supabase.clienteDeUsuario(token);
+    const filas = await this.buscar(
+      cliente,
+      [...SEGUIMIENTOS_PANEL],
+      undefined,
+      porPagina,
+      (pagina - 1) * porPagina,
+      dto.q,
+    );
+
+    // Igual que el historial: una página fuera de rango no trae filas ni total.
+    let total = totalDe(filas);
+    if (filas.length === 0 && pagina > 1) {
+      total = totalDe(await this.buscar(cliente, [...SEGUIMIENTOS_PANEL], undefined, 1, 0, dto.q));
+    }
+
+    return {
+      datos: filas.map(aPrestamoPanel),
+      total,
+      pagina,
+      porPagina,
     };
   }
 
