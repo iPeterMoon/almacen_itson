@@ -105,6 +105,17 @@ describe('ReportarRoboExtravioDto', () => {
       }
     });
 
+    it('rechaza la hora sin la fecha del incidente (400, no 422 de la base)', async () => {
+      const { errores } = await validar({ ...BASE, horaIncidente: '10:00' });
+      expect(errores.map((e) => e.property)).toEqual(['horaIncidente']);
+      expect(Object.values(errores[0].constraints ?? {})).toEqual([
+        'Indica la fecha del incidente junto con la hora.',
+      ]);
+      expect(
+        await propiedades({ ...BASE, fechaIncidente: '2026-11-24', horaIncidente: '10:00' }),
+      ).toEqual([]);
+    });
+
     it('rechaza un lugar de más de 100 caracteres', async () => {
       expect(await propiedades({ ...BASE, lugar: 'a'.repeat(100) })).toEqual([]);
       expect(await propiedades({ ...BASE, lugar: 'a'.repeat(101) })).toEqual(['lugar']);

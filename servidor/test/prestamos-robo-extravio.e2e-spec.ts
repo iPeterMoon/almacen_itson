@@ -99,7 +99,8 @@ describe('Robo o extravío de préstamos (e2e)', () => {
     for (const extra of [
       { tipo: 'OTRO' },
       { fechaIncidente: '24/11/2026' },
-      { horaIncidente: '25:00' },
+      { fechaIncidente: '2026-11-24', horaIncidente: '25:00' },
+      { horaIncidente: '10:00' },
       { lugar: 'a'.repeat(101) },
     ]) {
       const res = await http()

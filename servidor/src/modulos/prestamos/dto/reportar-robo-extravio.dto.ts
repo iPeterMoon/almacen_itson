@@ -44,6 +44,18 @@ function DeclaracionValida() {
   });
 }
 
+// La hora del incidente solo se acepta junto con la fecha del incidente.
+function ConFechaIncidente() {
+  return ValidateBy({
+    name: 'conFechaIncidente',
+    validator: {
+      validate: (_valor: unknown, args: ValidationArguments) =>
+        (args.object as { fechaIncidente?: unknown }).fechaIncidente !== undefined,
+      defaultMessage: () => 'Indica la fecha del incidente junto con la hora.',
+    },
+  });
+}
+
 // Reporte de robo o extravío de un activo prestado (HU9 E4, AI-99).
 export class ReportarRoboExtravioDto {
   @ApiProperty({
@@ -83,6 +95,9 @@ export class ReportarRoboExtravioDto {
   })
   @IsOptional()
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'La hora del incidente debe ser HH:MM.' })
+  // Sin fecha la hora no tiene sentido: se rechaza aquí (400) en lugar de dejar que
+  // la base responda 422.
+  @ConFechaIncidente()
   horaIncidente?: string;
 
   @ApiPropertyOptional({
