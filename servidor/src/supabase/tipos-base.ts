@@ -1178,26 +1178,38 @@ export type Database = {
         Row: {
           creado_por: string
           declaracion: string
+          fecha_incidente: string | null
           folio: string
+          hora_incidente: string | null
           id: number
+          lugar: string | null
           prestamo_id: number
           reportado_en: string
+          tipo: string | null
         }
         Insert: {
           creado_por?: string
           declaracion: string
+          fecha_incidente?: string | null
           folio: string
+          hora_incidente?: string | null
           id?: never
+          lugar?: string | null
           prestamo_id: number
           reportado_en?: string
+          tipo?: string | null
         }
         Update: {
           creado_por?: string
           declaracion?: string
+          fecha_incidente?: string | null
           folio?: string
+          hora_incidente?: string | null
           id?: never
+          lugar?: string | null
           prestamo_id?: number
           reportado_en?: string
+          tipo?: string | null
         }
         Relationships: [
           {
@@ -1936,7 +1948,14 @@ export type Database = {
         }[]
       }
       reportar_robo_extravio: {
-        Args: { p_declaracion: string; p_prestamo_id: number }
+        Args: {
+          p_declaracion: string
+          p_fecha_incidente?: string
+          p_hora_incidente?: string
+          p_lugar?: string
+          p_prestamo_id: number
+          p_tipo?: string
+        }
         Returns: string
       }
       siguiente_folio: { Args: { p_tipo: string }; Returns: string }

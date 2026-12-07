@@ -143,6 +143,11 @@ class RegistrarDevolucionControlador extends Notifier<RegistroDevolucion> {
     if (state.errorDescripcion != null) return false;
 
     state = state.copyWith(enviando: true);
+    // Si el diálogo se cierra mientras se envía, este controlador se descarta
+    // (autoDispose) y su ref ya no se puede usar después del await. El contenedor
+    // sí sigue vivo: con él se recargan las listas aunque el diálogo ya no esté.
+    final contenedor = ref.container;
+    final reloj = ref.read(relojProvider);
     try {
       final resultado = await _repo.registrarDevolucion(
         prestamo.id,
@@ -158,28 +163,33 @@ class RegistrarDevolucionControlador extends Notifier<RegistroDevolucion> {
       // servidor anterior no la trae, se usa la hora del dispositivo, que es
       // prácticamente la misma.
       final devueltoEn =
-          resultado.devueltoEn ??
-          ref.read(relojProvider)().toUtc().toIso8601String();
+          resultado.devueltoEn ?? reloj().toUtc().toIso8601String();
       final retraso = _retraso(resultado.diasRetraso, prestamo, devueltoEn);
-      state = state.copyWith(
-        enviando: false,
-        resumen: ResumenDevolucion(
-          folio: resultado.folio,
-          devueltoEn: devueltoEn,
-          retraso: retraso ?? 'A tiempo',
-          conRetraso: retraso != null,
-          estadoActivo: resultado.estadoActivo,
-        ),
-      );
-      _recargarListas(prestamo.id);
+      _recargarListas(contenedor, prestamo.id);
+      if (ref.mounted) {
+        state = state.copyWith(
+          enviando: false,
+          resumen: ResumenDevolucion(
+            folio: resultado.folio,
+            devueltoEn: devueltoEn,
+            retraso: retraso ?? 'A tiempo',
+            conRetraso: retraso != null,
+            estadoActivo: resultado.estadoActivo,
+          ),
+        );
+      }
       return true;
     } on ErrorNegocio catch (e) {
-      state = state.copyWith(enviando: false, error: e.mensaje);
+      if (ref.mounted) {
+        state = state.copyWith(enviando: false, error: e.mensaje);
+      }
     } catch (_) {
-      state = state.copyWith(
-        enviando: false,
-        error: 'No se pudo registrar la devolución. Intenta de nuevo.',
-      );
+      if (ref.mounted) {
+        state = state.copyWith(
+          enviando: false,
+          error: 'No se pudo registrar la devolución. Intenta de nuevo.',
+        );
+      }
     }
     return false;
   }
@@ -198,8 +208,8 @@ class RegistrarDevolucionControlador extends Notifier<RegistroDevolucion> {
 
   // El préstamo ya no está activo: el panel, "Equipo no devuelto", el historial y
   // el detalle se vuelven a pedir.
-  void _recargarListas(int prestamoId) {
-    ref
+  void _recargarListas(ProviderContainer contenedor, int prestamoId) {
+    contenedor
       ..invalidate(panelPrestamosProvider)
       ..invalidate(equipoNoDevueltoProvider)
       ..invalidate(historialPrestamosProvider)

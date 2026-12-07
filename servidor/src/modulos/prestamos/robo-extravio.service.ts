@@ -48,6 +48,11 @@ export class RoboExtravioService {
     const { data: folio, error: errorRpc } = await cliente.rpc('reportar_robo_extravio', {
       p_prestamo_id: prestamoId,
       p_declaracion: dto.declaracion,
+      // AI-103: datos del incidente; los que no lleguen quedan en null.
+      ...(dto.tipo ? { p_tipo: dto.tipo } : {}),
+      ...(dto.fechaIncidente ? { p_fecha_incidente: dto.fechaIncidente } : {}),
+      ...(dto.horaIncidente ? { p_hora_incidente: dto.horaIncidente } : {}),
+      ...(dto.lugar ? { p_lugar: dto.lugar } : {}),
     });
     if (errorRpc) {
       const errorBase = parsearErrorBase(errorRpc.message);

@@ -539,12 +539,26 @@ caso("HU9 E1/E2", "Dañado pasa a En reparación y la fecha de devolución es la
 caso("HU9 E4", "Préstamo nuevo a María para reporte de robo", CEN, prestamo(MARIA, ACT104, 2), contiene="ENTREGADA")
 PR_M = admin(f"select id from prestamos where activo_id={ACT104} and estado='ACTIVO'")
 caso("HU9 E4", "Robo sin declaración", CEN, f"select reportar_robo_extravio({PR_M}, '  ')", espera="DECLARACION_REQUERIDA")
+caso("HU9 E4", "Tipo de incidente desconocido", CEN,
+     f"select reportar_robo_extravio({PR_M}, 'Se perdió', 'OTRO')", espera="TIPO_INCIDENTE_INVALIDO")
+caso("HU9 E4", "Fecha del incidente futura", CEN,
+     f"select reportar_robo_extravio({PR_M}, 'Se perdió', 'EXTRAVIO', current_date + 3)",
+     espera="FECHA_INCIDENTE_INVALIDA")
+caso("HU9 E4", "Fecha del incidente anterior al préstamo", CEN,
+     f"select reportar_robo_extravio({PR_M}, 'Se perdió', 'EXTRAVIO', '2020-01-01')",
+     espera="FECHA_INCIDENTE_INVALIDA")
+caso("HU9 E4", "Hora del incidente sin fecha", CEN,
+     f"select reportar_robo_extravio({PR_M}, 'Se perdió', 'EXTRAVIO', null, '10:00')",
+     espera="FECHA_INCIDENTE_INVALIDA")
 caso("HU9 E4", "Robo con declaración: folio ROB", CEN,
      f"select reportar_robo_extravio({PR_M}, 'Se extravió en el estacionamiento')", contiene="ROB-2026-0001")
 caso("HU9 E4", "Activo queda Robo/Extravío y conserva custodio", CEN,
      f"select a.estado||'|'||v.custodio||'|'||v.estado from activos a join vista_seguimiento_prestamos v on v.activo_id=a.id "
      f"where a.id={ACT104} and v.prestamo_id={PR_M}", contiene="ROBO_EXTRAVIO|María Sánchez|ROBO_EXTRAVIO")
 caso("HU9 E4", "Un activo robado no se presta", CEN, prestamo(JUAN, ACT104, 2), espera="ACTIVO_NO_DISPONIBLE")
+caso("HU9 E4", "El reporte anterior a AI-103 no tiene datos del incidente", CEN,
+     f"select coalesce(tipo, 'sin tipo')||'|'||coalesce(lugar, 'sin lugar') from reportes_robo_extravio "
+     f"where prestamo_id={PR_M}", contiene="sin tipo|sin lugar")
 caso("HU8 Val", "Robo/Extravío: devuelve su estado; sin préstamo activo no hay custodio", CEN,
      validar('ACT-104'), contiene="ACT-104|ROBO_EXTRAVIO|sin custodio|sin fecha")
 caso("HU7", "Bitácora de estados del rotomartillo", CEN,

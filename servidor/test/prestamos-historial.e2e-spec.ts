@@ -328,6 +328,60 @@ describe('Préstamos, historial y detalle (e2e)', () => {
       expect(base.consultasA('reportes_robo_extravio')).toHaveLength(1);
     });
 
+    it('incluye los datos del incidente del reporte (AI-103)', async () => {
+      base.tabla('vista_seguimiento_prestamos', () =>
+        ok({
+          ...FILA_DETALLE,
+          estado: 'ROBO_EXTRAVIO',
+          seguimiento: 'ROBO_EXTRAVIO',
+          dias_restantes: null,
+          dias_retraso: null,
+        }),
+      );
+      base.tabla('reportes_robo_extravio', () =>
+        ok({
+          ...REPORTE,
+          tipo: 'ROBO',
+          fecha_incidente: '2026-11-25',
+          hora_incidente: '14:30:00',
+          lugar: 'Estacionamiento norte',
+        }),
+      );
+
+      const res = await http().get(`${RUTA}/40`).set(autenticado()).expect(200);
+
+      expect(res.body.reporteRobo).toEqual({
+        folio: 'ROBO-2026-0003',
+        declaracion: 'No se localizó el equipo en el almacén.',
+        reportadoEn: '2026-11-26T18:00:00.000Z',
+        tipo: 'ROBO',
+        fechaIncidente: '2026-11-25',
+        horaIncidente: '14:30',
+        lugar: 'Estacionamiento norte',
+      });
+    });
+
+    it('un reporte anterior a AI-103 trae los datos del incidente en null', async () => {
+      base.tabla('vista_seguimiento_prestamos', () =>
+        ok({
+          ...FILA_DETALLE,
+          estado: 'ROBO_EXTRAVIO',
+          seguimiento: 'ROBO_EXTRAVIO',
+          dias_restantes: null,
+          dias_retraso: null,
+        }),
+      );
+
+      const res = await http().get(`${RUTA}/40`).set(autenticado()).expect(200);
+
+      expect(res.body.reporteRobo).toMatchObject({
+        tipo: null,
+        fechaIncidente: null,
+        horaIncidente: null,
+        lugar: null,
+      });
+    });
+
     it('responde 404 si el préstamo no existe o es de otro campus', async () => {
       base.tabla('vista_seguimiento_prestamos', () => ok(null));
 

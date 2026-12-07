@@ -82,21 +82,29 @@ class _RegistrarDevolucionDialogoState
     final resumen = ref.watch(
       registrarDevolucionProvider.select((e) => e.resumen),
     );
-    return Dialog(
-      backgroundColor: Colors.white,
-      insetPadding: const EdgeInsets.all(24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(28),
-          child: resumen == null
-              ? _Formulario(
-                  prestamo: widget.prestamo,
-                  entrega: _entrega,
-                  recibe: _recibe,
-                )
-              : _Resumen(prestamo: widget.prestamo, resumen: resumen),
+    final enviando = ref.watch(
+      registrarDevolucionProvider.select((e) => e.enviando),
+    );
+    // Mientras se envía no se puede cerrar ni con "atrás" (Android o navegador):
+    // así la devolución termina con su resumen a la vista.
+    return PopScope(
+      canPop: !enviando,
+      child: Dialog(
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.all(24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(28),
+            child: resumen == null
+                ? _Formulario(
+                    prestamo: widget.prestamo,
+                    entrega: _entrega,
+                    recibe: _recibe,
+                  )
+                : _Resumen(prestamo: widget.prestamo, resumen: resumen),
+          ),
         ),
       ),
     );

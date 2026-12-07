@@ -6,6 +6,7 @@ import '../../../core/red/cliente_api.dart';
 import 'devolucion.dart';
 import 'prestamo.dart';
 import 'prestamo_detalle.dart';
+import 'robo_extravio.dart';
 
 /// Caracteres mínimos que el servidor acepta en `q` del historial (MinLength(2)).
 /// Con menos no se manda: se ve el historial completo.
@@ -79,6 +80,26 @@ class PrestamosRepositorio {
         data: solicitud.toJson(),
       );
       return ResultadoDevolucion.fromJson(respuesta.data ?? const {});
+    } on DioException catch (e) {
+      throw ErrorNegocio.desdeDio(e);
+    }
+  }
+
+  /// Reporta el robo o extravío de un préstamo (POST /prestamos/:id/robo-extravio,
+  /// HU9 E4) con la declaración y los datos del incidente. La base cierra el
+  /// préstamo, deja el activo en ROBO_EXTRAVIO y genera el folio ROB-AAAA-NNNN, que
+  /// es lo que se devuelve. Errores que se muestran tal cual: 409 PRESTAMO_CERRADO,
+  /// 404 PRESTAMO_NO_EXISTE, 422 FECHA_INCIDENTE_INVALIDA, 400 datos inválidos.
+  Future<String> reportarRoboExtravio(
+    int prestamoId,
+    DeclaracionRoboExtravio declaracion,
+  ) async {
+    try {
+      final respuesta = await _dio.post<Map<String, dynamic>>(
+        '/prestamos/$prestamoId/robo-extravio',
+        data: declaracion.toJson(),
+      );
+      return respuesta.data?['folio'] as String? ?? '';
     } on DioException catch (e) {
       throw ErrorNegocio.desdeDio(e);
     }

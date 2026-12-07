@@ -72,6 +72,11 @@ export interface ReporteRoboPrestamo {
   folio: string;
   declaracion: string;
   reportadoEn: string;
+  // AI-103: datos del incidente; null en reportes anteriores.
+  tipo: string | null;
+  fechaIncidente: string | null;
+  horaIncidente: string | null;
+  lugar: string | null;
 }
 
 export interface DetallePrestamo {
@@ -112,7 +117,8 @@ const CAMPOS_DETALLE =
   'fecha_prevista, estado, seguimiento, dias_restantes, dias_retraso, devuelto_en, condicion';
 const CAMPOS_DEVOLUCION =
   'folio, devuelto_en, condicion, descripcion_dano, observaciones, dias_retraso';
-const CAMPOS_REPORTE = 'folio, declaracion, reportado_en';
+const CAMPOS_REPORTE =
+  'folio, declaracion, reportado_en, tipo, fecha_incidente, hora_incidente, lugar';
 
 // La vista y las tablas generan columnas anulables; en un préstamo real estos
 // campos siempre vienen, así que se normalizan al leerlos.
@@ -403,6 +409,11 @@ export class PrestamosService {
       folio: data.folio,
       declaracion: data.declaracion,
       reportadoEn: data.reportado_en,
+      tipo: data.tipo ?? null,
+      fechaIncidente: data.fecha_incidente ?? null,
+      // PostgREST manda la hora como HH:MM:SS; se deja HH:MM.
+      horaIncidente: data.hora_incidente ? data.hora_incidente.slice(0, 5) : null,
+      lugar: data.lugar ?? null,
     };
   }
 

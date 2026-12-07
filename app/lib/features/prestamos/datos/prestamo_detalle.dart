@@ -1,4 +1,5 @@
 import 'prestamo.dart';
+import 'robo_extravio.dart';
 
 /// Condición física registrada al cerrar un préstamo devuelto (HU9).
 /// En base datos: `devoluciones.condicion in ('BUEN_ESTADO','DANADO')`.
@@ -65,6 +66,10 @@ class ReporteRobo {
     required this.folio,
     required this.declaracion,
     required this.reportadoEn,
+    this.tipo,
+    this.fechaIncidente,
+    this.horaIncidente,
+    this.lugar,
   });
 
   /// Folio del reporte.
@@ -74,10 +79,37 @@ class ReporteRobo {
   final String declaracion;
   final String reportadoEn;
 
+  /// AI-103: datos del incidente. null en reportes anteriores.
+  final TipoIncidente? tipo;
+
+  /// AAAA-MM-DD.
+  final String? fechaIncidente;
+
+  /// HH:MM (24 h).
+  final String? horaIncidente;
+  final String? lugar;
+
+  /// "18/10/2026 a las 02:30 p.m.", "18/10/2026" o null si no hay fecha.
+  String? get cuandoOcurrio {
+    final partes = fechaIncidente?.split('-');
+    if (partes == null || partes.length != 3) return null;
+    final dia = '${partes[2]}/${partes[1]}/${partes[0]}';
+    final hm = horaIncidente?.split(':');
+    if (hm == null || hm.length < 2) return dia;
+    final hora = int.tryParse(hm[0]);
+    final minuto = int.tryParse(hm[1]);
+    if (hora == null || minuto == null) return dia;
+    return '$dia a las ${horaLegible(hora, minuto)}';
+  }
+
   factory ReporteRobo.fromJson(Map<String, dynamic> json) => ReporteRobo(
     folio: json['folio'] as String? ?? '',
     declaracion: json['declaracion'] as String? ?? '',
     reportadoEn: json['reportadoEn'] as String? ?? '',
+    tipo: TipoIncidente.desdeApi(json['tipo'] as String?),
+    fechaIncidente: json['fechaIncidente'] as String?,
+    horaIncidente: json['horaIncidente'] as String?,
+    lugar: json['lugar'] as String?,
   );
 }
 

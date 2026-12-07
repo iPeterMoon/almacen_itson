@@ -277,8 +277,10 @@ export class PrestamosController {
     summary: 'Detalle de un préstamo con devolución o reporte de robo (HU10)',
     description:
       'Activo, solicitante, fechas, seguimiento y cumplimiento del préstamo. Si está ' +
-      'devuelto incluye `devolucion`; si es robo o extravío incluye `reporteRobo`. La ' +
-      'consulta aplica la RLS por campus: un préstamo de otro campus responde 404.',
+      'devuelto incluye `devolucion`; si es robo o extravío incluye `reporteRobo` ' +
+      '{ folio, declaracion, reportadoEn, tipo, fechaIncidente, horaIncidente, lugar } ' +
+      '(los datos del incidente son null en reportes anteriores). La consulta aplica la ' +
+      'RLS por campus: un préstamo de otro campus responde 404.',
   })
   @ApiOkResponse({
     description: 'Detalle del préstamo.',
@@ -435,8 +437,11 @@ export class PrestamosController {
     summary: 'Reporta el robo o extravío de un préstamo con la declaración del trabajador (HU9)',
     description:
       'Recibe la declaración del trabajador (obligatoria, sin mínimo y de hasta ' +
-      `${LARGO_COMENTARIO} caracteres; se quitan los espacios de las orillas) y llama a ` +
-      'reportar_robo_extravio. La RPC guarda la declaración, genera el folio ROB-AAAA-NNNN, ' +
+      `${LARGO_COMENTARIO} caracteres; se quitan los espacios de las orillas) y, opcionales, ` +
+      'los datos del incidente: tipo (ROBO o EXTRAVIO), fechaIncidente (AAAA-MM-DD), ' +
+      'horaIncidente (HH:MM, solo con fecha) y lugar (hasta 100 caracteres). La fecha no puede ' +
+      'ser futura ni anterior al préstamo (FECHA_INCIDENTE_INVALIDA, 422). Llama a ' +
+      'reportar_robo_extravio: la RPC guarda el reporte, genera el folio ROB-AAAA-NNNN, ' +
       'cierra el préstamo como ROBO_EXTRAVIO y deja el activo en ROBO_EXTRAVIO con su ' +
       'historial. Después se descarta la búsqueda cacheada de activos del campus.',
   })
