@@ -28,6 +28,11 @@ bool buscandoPrestamosActivos(String consulta) =>
 /// ("Activo · Quedan X días"). Los próximos a vencer y los vencidos van en
 /// "Equipo no devuelto" ([equipoNoDevueltoProvider]). Empieza en la página 1 y vuelve
 /// a ella cada vez que cambia la búsqueda.
+///
+/// HU9 (recepción): al buscar (2 caracteres o más) la tabla usa
+/// GET /prestamos/activos, que busca el préstamo a recibir por código, herramienta o
+/// solicitante entre todos los activos (vigentes, por vencer y vencidos), cada uno
+/// con su indicador ("Vencido · Retraso de X días" si aplica).
 class PanelPrestamosControlador extends AsyncNotifier<PaginaPrestamos> {
   /// Filas por página: las del valor por defecto del servidor.
   static const porPagina = 8;
@@ -38,12 +43,21 @@ class PanelPrestamosControlador extends AsyncNotifier<PaginaPrestamos> {
 
   PrestamosRepositorio get _repo => ref.read(proveedorPrestamosRepositorio);
 
-  Future<PaginaPrestamos> _pedir(int pagina) => _repo.panel(
-    pagina: pagina,
-    porPagina: porPagina,
-    consulta: ref.read(consultaPrestamosActivosProvider),
-    estado: SeguimientoPrestamo.vigente,
-  );
+  Future<PaginaPrestamos> _pedir(int pagina) {
+    final consulta = ref.read(consultaPrestamosActivosProvider);
+    if (buscandoPrestamosActivos(consulta)) {
+      return _repo.activos(
+        pagina: pagina,
+        porPagina: porPagina,
+        consulta: consulta,
+      );
+    }
+    return _repo.panel(
+      pagina: pagina,
+      porPagina: porPagina,
+      estado: SeguimientoPrestamo.vigente,
+    );
+  }
 
   @override
   Future<PaginaPrestamos> build() {

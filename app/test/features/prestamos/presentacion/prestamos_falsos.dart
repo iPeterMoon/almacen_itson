@@ -99,11 +99,11 @@ class PrestamosRepoFalso extends PrestamosRepositorio {
   PrestamosRepoFalso({
     List<PrestamoResumen>? activos,
     List<PrestamoResumen>? historial,
-  }) : activos = activos ?? prestamosActivos(),
+  }) : activosDatos = activos ?? prestamosActivos(),
        historialDatos = historial ?? prestamosHistorial(),
        super(Dio());
 
-  List<PrestamoResumen> activos;
+  List<PrestamoResumen> activosDatos;
   List<PrestamoResumen> historialDatos;
   ErrorNegocio? error;
 
@@ -120,6 +120,22 @@ class PrestamosRepoFalso extends PrestamosRepositorio {
         })
       >[];
   final historialPedidos = <({int pagina, String consulta})>[];
+
+  /// Búsquedas de GET /prestamos/activos (recepción, HU9).
+  final activosPedidos = <({int pagina, String consulta})>[];
+
+  @override
+  Future<PaginaPrestamos> activos({
+    required int pagina,
+    required int porPagina,
+    String consulta = '',
+  }) async {
+    activosPedidos.add((pagina: pagina, consulta: consulta));
+    await pendiente?.future;
+    if (error != null) throw error!;
+    // Todos los activos (vigentes, por vencer y vencidos) que coinciden.
+    return _pagina(_buscar(activosDatos, consulta), pagina, porPagina);
+  }
 
   /// Pedidos de la tabla de préstamos activos (estado VIGENTE).
   Iterable<
@@ -156,7 +172,7 @@ class PrestamosRepoFalso extends PrestamosRepositorio {
     await pendiente?.future;
     if (error != null) throw error!;
     final filtrados = _buscar(
-      activos,
+      activosDatos,
       consulta,
     ).where((p) => estado == null || p.seguimiento == estado).toList();
     return _pagina(filtrados, pagina, porPagina);
@@ -166,7 +182,7 @@ class PrestamosRepoFalso extends PrestamosRepositorio {
   Future<PrestamoDetalle> obtener(int id) async {
     await pendiente?.future;
     if (error != null) throw error!;
-    final base = _buscar(activos, '');
+    final base = _buscar(activosDatos, '');
     final coincidencias = base.where((p) => p.id == id).toList();
     final p = coincidencias.isNotEmpty
         ? coincidencias.first

@@ -56,11 +56,26 @@ void main() {
       c.read(consultaPrestamosActivosProvider.notifier).set('  mario ');
       final pagina = await c.read(panelPrestamosProvider.future);
 
-      expect(repo.pedidosTabla.last.pagina, 1);
-      expect(repo.pedidosTabla.last.consulta, 'mario');
+      // Al buscar se usa GET /prestamos/activos (recepción, HU9), desde la página 1.
+      expect(repo.activosPedidos.single, (pagina: 1, consulta: 'mario'));
       expect(pagina.pagina, 1);
-      expect(pagina.total, 6);
+      // Todos los activos de Mario (ids pares): vigentes, por vencer y vencidos.
+      expect(pagina.total, 10);
     });
+
+    test(
+      'sin búsqueda (o con un solo carácter) la tabla sigue usando el panel',
+      () async {
+        final (:c, :repo) = _crear();
+        await c.read(panelPrestamosProvider.future);
+
+        c.read(consultaPrestamosActivosProvider.notifier).set('m');
+        await c.read(panelPrestamosProvider.future);
+
+        expect(repo.activosPedidos, isEmpty);
+        expect(repo.pedidosTabla, hasLength(2));
+      },
+    );
 
     test('una respuesta vieja no pisa la de la página más reciente', () async {
       final (:c, :repo) = _crear();

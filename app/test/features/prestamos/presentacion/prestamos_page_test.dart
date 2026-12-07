@@ -257,9 +257,13 @@ void main() {
 
         await _buscarActivo(tester, 'mario');
 
-        expect(repo.pedidosTabla.last.consulta, 'mario');
-        // Vigentes de Mario Acosta: 20, 18, 16, 14, 12 y 10.
+        // La tabla busca con GET /prestamos/activos: todos los activos de Mario
+        // (ids pares), de cualquier estado. Página 1: 20 a 10 vigentes, el 8 por
+        // vencer y el 6 vencido.
+        expect(repo.activosPedidos.last, (pagina: 1, consulta: 'mario'));
+        expect(find.text('Mostrando 8 de 10 registros'), findsOneWidget);
         expect(find.text('Quedan 3 días'), findsNWidgets(6));
+        expect(find.text('Vencido · Retraso de 2 días'), findsOneWidget);
         expect(find.text('Juan Soto'), findsNothing);
         // No devueltos de Mario: el 8 (próximo a vencer) y los vencidos 6, 4 y 2.
         expect(find.byType(TarjetaNoDevuelto), findsNWidgets(4));
@@ -277,12 +281,17 @@ void main() {
         findsOneWidget,
       );
 
+      // Las sierras están vencidas: al buscar también salen en la tabla, con su
+      // retraso, porque la búsqueda incluye todos los préstamos activos.
       await _buscarActivo(tester, 'sierra');
+      expect(find.text('Vencido · Retraso de 2 días'), findsNWidgets(6));
+      expect(find.byType(TarjetaNoDevuelto), findsNWidgets(6));
+
+      await _buscarActivo(tester, 'zzz');
       expect(
         find.text('No hay préstamos activos que coincidan con la búsqueda.'),
         findsOneWidget,
       );
-      expect(find.byType(TarjetaNoDevuelto), findsNWidgets(6));
     });
 
     testWidgets('buscar reinicia la paginación a la página 1', (tester) async {
@@ -294,8 +303,9 @@ void main() {
 
       await _buscarActivo(tester, 'taladro');
 
-      expect(repo.pedidosTabla.last.pagina, 1);
-      expect(find.text('Mostrando 8 de 12 registros'), findsOneWidget);
+      expect(repo.activosPedidos.last, (pagina: 1, consulta: 'taladro'));
+      // Taladros activos: los 12 vigentes y los 2 por vencer.
+      expect(find.text('Mostrando 8 de 14 registros'), findsOneWidget);
     });
 
     testWidgets('la "x" regresa a todos los préstamos activos', (tester) async {
