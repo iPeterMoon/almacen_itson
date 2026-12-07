@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/archivos/nombre_archivo.dart';
 import '../../../core/errores/error_negocio.dart';
 import '../../../core/red/cliente_api.dart';
 import 'devolucion.dart';
@@ -11,6 +14,43 @@ import 'robo_extravio.dart';
 /// Caracteres mínimos que el servidor acepta en `q` del historial (MinLength(2)).
 /// Con menos no se manda: se ve el historial completo.
 const minimoCaracteresBusquedaPrestamos = 2;
+
+/// Pantalla desde la que se exporta (parámetro `vista` de GET /prestamos/exportar):
+/// el panel exporta solo los préstamos activos y el historial, también los
+/// devueltos y los de robo o extravío.
+enum VistaExportacionPrestamos {
+  panel('panel'),
+  historial('historial');
+
+  const VistaExportacionPrestamos(this.api);
+  final String api;
+}
+
+/// Excel de préstamos (HU10, AI-118) tal como lo genera GET /prestamos/exportar.
+class ArchivoPrestamos {
+  const ArchivoPrestamos({
+    required this.nombre,
+    required this.bytes,
+    required this.total,
+  });
+
+  /// Filas máximas que trae el archivo (LIMITE_EXPORTACION_PRESTAMOS en el servidor).
+  static const maximoFilas = 1000;
+
+  /// Nombre si el servidor no manda Content-Disposition.
+  static const nombrePorDefecto = 'prestamos.xlsx';
+
+  /// Nombre sugerido por el servidor, por ejemplo "prestamos-2026-12-06.xlsx".
+  final String nombre;
+  final Uint8List bytes;
+
+  /// Préstamos que cumplen el filtro (encabezado X-Total-Resultados); puede ser
+  /// mayor que las filas del archivo.
+  final int total;
+
+  /// true si el archivo se cortó en [maximoFilas] y no trae todos los préstamos.
+  bool get recortado => total > maximoFilas;
+}
 
 /// Único punto de la app que consulta el panel y el historial de préstamos (HU10).
 /// El servidor ya limita los préstamos a los campus del usuario y los ordena del más
@@ -160,6 +200,43 @@ class PrestamosRepositorio {
       );
     } on DioException catch (e) {
       throw ErrorNegocio.desdeDio(e);
+    }
+  }
+
+  /// Descarga en Excel los préstamos de la pantalla [vista] con sus mismos filtros
+  /// (GET /prestamos/exportar), sin paginar. [consulta] con menos de
+  /// [minimoCaracteresBusquedaPrestamos] caracteres no se manda; [estado] y
+  /// [trabajadorId] null = sin ese filtro.
+  Future<ArchivoPrestamos> exportar({
+    required VistaExportacionPrestamos vista,
+    String consulta = '',
+    SeguimientoPrestamo? estado,
+    int? trabajadorId,
+  }) async {
+    final texto = consulta.trim();
+    try {
+      final respuesta = await _dio.get<List<int>>(
+        '/prestamos/exportar',
+        queryParameters: {
+          'vista': vista.api,
+          if (texto.length >= minimoCaracteresBusquedaPrestamos) 'q': texto,
+          if (estado != null) 'estado': estado.api,
+          'trabajadorId': ?trabajadorId,
+        },
+        options: Options(responseType: ResponseType.bytes),
+      );
+      return ArchivoPrestamos(
+        nombre: nombreEnContentDisposition(
+          respuesta.headers.value('content-disposition'),
+          porDefecto: ArchivoPrestamos.nombrePorDefecto,
+        ),
+        bytes: Uint8List.fromList(respuesta.data ?? const []),
+        total:
+            int.tryParse(respuesta.headers.value('x-total-resultados') ?? '') ??
+            0,
+      );
+    } on DioException catch (e) {
+      throw ErrorNegocio.desdeDescarga(e);
     }
   }
 }

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:almacen_itson/core/archivos/guardador_archivos.dart';
 import 'package:almacen_itson/core/errores/error_negocio.dart';
 import 'package:almacen_itson/features/prestamos/datos/devolucion.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamo.dart';
@@ -283,5 +285,51 @@ class PrestamosRepoFalso extends PrestamosRepositorio {
     await pendiente?.future;
     if (error != null) throw error!;
     return _pagina(_buscar(historialDatos, consulta), pagina, porPagina);
+  }
+
+  /// Exportaciones pedidas (AI-118): pantalla y búsqueda.
+  final exportaciones =
+      <({VistaExportacionPrestamos vista, String consulta})>[];
+
+  /// Total que responde la exportación (X-Total-Resultados).
+  int totalExportado = 3;
+
+  /// Si no es null, la exportación falla con este error.
+  ErrorNegocio? errorExportar;
+
+  /// Si no es null, la exportación espera a que se complete.
+  Completer<void>? exportarPendiente;
+
+  @override
+  Future<ArchivoPrestamos> exportar({
+    required VistaExportacionPrestamos vista,
+    String consulta = '',
+    SeguimientoPrestamo? estado,
+    int? trabajadorId,
+  }) async {
+    exportaciones.add((vista: vista, consulta: consulta));
+    await exportarPendiente?.future;
+    if (errorExportar != null) throw errorExportar!;
+    return ArchivoPrestamos(
+      nombre: 'prestamos-2026-12-06.xlsx',
+      bytes: Uint8List.fromList([0x50, 0x4B, 0x03, 0x04]),
+      total: totalExportado,
+    );
+  }
+}
+
+/// Guardador falso: anota los archivos en lugar de escribir en Descargas.
+class GuardadorFalso implements GuardadorArchivos {
+  final nombres = <String>[];
+  ErrorNegocio? error;
+
+  @override
+  Future<String> guardarEnDescargas({
+    required String nombre,
+    required Uint8List bytes,
+  }) async {
+    if (error != null) throw error!;
+    nombres.add(nombre);
+    return 'Descargas';
   }
 }

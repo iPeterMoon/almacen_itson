@@ -1,7 +1,11 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:almacen_itson/core/errores/error_negocio.dart';
 import 'package:almacen_itson/core/red/cliente_api.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamo.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamos_repositorio.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../apoyo/adaptador_http_falso.dart';
@@ -349,4 +353,170 @@ void main() {
       expect(pagina.porPagina, 12);
     });
   });
+
+  group('exportar (GET /prestamos/exportar, AI-118)', () {
+    // Bytes con forma de .xlsx (un .xlsx es un ZIP y empieza con "PK").
+    final excel = Uint8List.fromList([0x50, 0x4B, 0x03, 0x04, 1, 2, 3]);
+
+    ({PrestamosRepositorio repo, _ServidorArchivoFalso servidor}) crear({
+      int estado = 200,
+      List<int>? bytes,
+      Map<String, List<String>> encabezados = const {},
+    }) {
+      final servidor = _ServidorArchivoFalso(
+        estado: estado,
+        bytes: bytes ?? excel,
+        encabezados: encabezados,
+      );
+      final dio = crearClienteApi(
+        urlBase: 'http://api/api/v1',
+        obtenerToken: () async => 'token',
+        adaptador: servidor,
+      );
+      return (repo: PrestamosRepositorio(dio), servidor: servidor);
+    }
+
+    test(
+      'pide el Excel del historial con la búsqueda y lee nombre, bytes y total',
+      () async {
+        final (:repo, :servidor) = crear(
+          encabezados: {
+            'content-disposition': [
+              'attachment; filename="prestamos-2026-12-06.xlsx"',
+            ],
+            'x-total-resultados': ['13'],
+          },
+        );
+
+        final archivo = await repo.exportar(
+          vista: VistaExportacionPrestamos.historial,
+          consulta: '  taladro ',
+        );
+
+        expect(servidor.ultimaPeticion!.path, '/prestamos/exportar');
+        expect(servidor.ultimaPeticion!.queryParameters, {
+          'vista': 'historial',
+          'q': 'taladro',
+        });
+        expect(archivo.nombre, 'prestamos-2026-12-06.xlsx');
+        expect(archivo.bytes, excel);
+        expect(archivo.total, 13);
+        expect(archivo.recortado, isFalse);
+      },
+    );
+
+    test(
+      'del panel manda vista=panel y los filtros de estado y custodio',
+      () async {
+        final (:repo, :servidor) = crear();
+
+        await repo.exportar(
+          vista: VistaExportacionPrestamos.panel,
+          estado: SeguimientoPrestamo.vencido,
+          trabajadorId: 15,
+        );
+
+        expect(servidor.ultimaPeticion!.queryParameters, {
+          'vista': 'panel',
+          'estado': 'VENCIDO',
+          'trabajadorId': 15,
+        });
+      },
+    );
+
+    test('con menos de 2 caracteres no manda q', () async {
+      final (:repo, :servidor) = crear();
+
+      await repo.exportar(
+        vista: VistaExportacionPrestamos.panel,
+        consulta: ' t ',
+      );
+
+      expect(servidor.ultimaPeticion!.queryParameters, {'vista': 'panel'});
+    });
+
+    test('sin encabezados usa un nombre genérico y total 0', () async {
+      final (:repo, servidor: _) = crear();
+
+      final archivo = await repo.exportar(
+        vista: VistaExportacionPrestamos.historial,
+      );
+
+      expect(archivo.nombre, 'prestamos.xlsx');
+      expect(archivo.total, 0);
+    });
+
+    test('marca el archivo como recortado si el total pasa el tope', () async {
+      final (:repo, servidor: _) = crear(
+        encabezados: {
+          'x-total-resultados': ['${ArchivoPrestamos.maximoFilas + 1}'],
+        },
+      );
+
+      final archivo = await repo.exportar(
+        vista: VistaExportacionPrestamos.historial,
+      );
+
+      expect(archivo.recortado, isTrue);
+    });
+
+    test(
+      'un error del servidor llega con su mensaje aunque se pidieran bytes',
+      () async {
+        final (:repo, servidor: _) = crear(
+          estado: 400,
+          bytes: utf8.encode(
+            jsonEncode({
+              'codigo': 'PETICION_INVALIDA',
+              'mensaje': 'La petición tiene datos inválidos.',
+            }),
+          ),
+        );
+
+        await expectLater(
+          repo.exportar(
+            vista: VistaExportacionPrestamos.historial,
+            consulta: 'x#',
+          ),
+          throwsA(
+            isA<ErrorNegocio>()
+                .having((e) => e.codigo, 'codigo', 'PETICION_INVALIDA')
+                .having(
+                  (e) => e.mensaje,
+                  'mensaje',
+                  'La petición tiene datos inválidos.',
+                )
+                .having((e) => e.estadoHttp, 'estadoHttp', 400),
+          ),
+        );
+      },
+    );
+  });
+}
+
+// Responde bytes (el .xlsx) con los encabezados indicados, como GET /prestamos/exportar.
+class _ServidorArchivoFalso implements HttpClientAdapter {
+  _ServidorArchivoFalso({
+    required this.estado,
+    required this.bytes,
+    required this.encabezados,
+  });
+
+  final int estado;
+  final List<int> bytes;
+  final Map<String, List<String>> encabezados;
+  RequestOptions? ultimaPeticion;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    ultimaPeticion = options;
+    return ResponseBody.fromBytes(bytes, estado, headers: encabezados);
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

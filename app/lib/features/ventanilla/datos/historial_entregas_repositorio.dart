@@ -1,9 +1,9 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/archivos/nombre_archivo.dart';
 import '../../../core/errores/error_negocio.dart';
 import '../../../core/red/cliente_api.dart';
 import 'detalle_boleta.dart';
@@ -62,10 +62,8 @@ class ArchivoHistorial {
 
 /// Nombre del archivo en "Content-Disposition: attachment; filename=...". Si no
 /// viene, se usa uno genérico.
-String nombreDeArchivo(String? contentDisposition) {
-  final nombre = RegExp(r'filename="?([^";]+)"?').firstMatch(contentDisposition ?? '')?.group(1);
-  return (nombre == null || nombre.trim().isEmpty) ? 'historial-entregas.xlsx' : nombre.trim();
-}
+String nombreDeArchivo(String? contentDisposition) =>
+    nombreEnContentDisposition(contentDisposition, porDefecto: 'historial-entregas.xlsx');
 
 // Único punto de la app que consulta el historial de entregas. El servidor ya
 // ordena de la más reciente a la más antigua, filtra por el campus del usuario y
@@ -135,25 +133,8 @@ class HistorialEntregasRepositorio {
         total: int.tryParse(respuesta.headers.value('x-total-resultados') ?? '') ?? 0,
       );
     } on DioException catch (error) {
-      throw _errorDeExportacion(error);
+      throw ErrorNegocio.desdeDescarga(error);
     }
-  }
-
-  // Al pedir bytes, Dio deja también el cuerpo de un error como bytes. Si es el
-  // JSON de error del servidor ({ codigo, mensaje }) se lee para mostrar su mensaje.
-  ErrorNegocio _errorDeExportacion(DioException error) {
-    final datos = error.response?.data;
-    if (error.error is! ErrorNegocio && datos is List<int>) {
-      try {
-        final json = jsonDecode(utf8.decode(datos));
-        if (json is Map<String, dynamic>) {
-          return ErrorNegocio.fromJson(json, estadoHttp: error.response?.statusCode);
-        }
-      } on FormatException {
-        // No era JSON: se usa el mensaje genérico de abajo.
-      }
-    }
-    return ErrorNegocio.desdeDio(error);
   }
 
   // El contrato del API exige AAAA-MM-DD, sin hora ni zona.
