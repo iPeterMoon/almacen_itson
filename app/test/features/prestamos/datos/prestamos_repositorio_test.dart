@@ -216,6 +216,68 @@ void main() {
     );
   });
 
+  group('activos (GET /prestamos/activos, recepción HU9)', () {
+    test(
+      'busca con q sin espacios y lee custodio, fechas y días de retraso',
+      () async {
+        final (:repo, :servidor) = _crear(
+          cuerpo: {
+            'datos': [
+              {
+                'id': 40,
+                'folio': 'PRE-2026-0040',
+                'trabajadorId': 15,
+                'custodio': 'Juan Pérez Soto',
+                'herramienta': 'Taladro inalámbrico',
+                'codigo': 'TAL-001',
+                'prestadoEn': '2026-11-25T16:00:00.000Z',
+                'fechaPrevista': '2026-11-30T16:00:00.000Z',
+                'seguimiento': 'VENCIDO',
+                'diasRestantes': null,
+                'diasRetraso': 2,
+              },
+            ],
+            'total': 1,
+            'pagina': 1,
+            'porPagina': 8,
+          },
+        );
+
+        final pagina = await repo.activos(
+          pagina: 1,
+          porPagina: 8,
+          consulta: '  tal-001 ',
+        );
+
+        expect(servidor.ultimaPeticion!.method, 'GET');
+        expect(servidor.ultimaPeticion!.path, '/prestamos/activos');
+        expect(servidor.ultimaPeticion!.queryParameters, {
+          'q': 'tal-001',
+          'pagina': 1,
+          'porPagina': 8,
+        });
+        final p = pagina.items.single;
+        expect(p.custodio, 'Juan Pérez Soto');
+        expect(p.herramienta, 'Taladro inalámbrico');
+        expect(p.prestadoEn, '2026-11-25T16:00:00.000Z');
+        expect(p.fechaPrevista, '2026-11-30T16:00:00.000Z');
+        expect(p.seguimiento, SeguimientoPrestamo.vencido);
+        expect(p.diasRetraso, 2);
+      },
+    );
+
+    test('con menos de 2 caracteres no manda q', () async {
+      final (:repo, :servidor) = _crear(cuerpo: {'datos': [], 'total': 0});
+
+      await repo.activos(pagina: 1, porPagina: 8, consulta: 'a');
+
+      expect(servidor.ultimaPeticion!.queryParameters, {
+        'pagina': 1,
+        'porPagina': 8,
+      });
+    });
+  });
+
   group('historial (GET /prestamos/historial)', () {
     final historial = {
       'datos': [

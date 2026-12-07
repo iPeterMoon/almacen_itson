@@ -132,6 +132,36 @@ class PrestamosRepositorio {
       throw ErrorNegocio.desdeDio(e);
     }
   }
+
+  /// Préstamos activos para recibir (GET /prestamos/activos, HU9): vigentes, por
+  /// vencer y vencidos de los campus del usuario. [consulta] busca por código del
+  /// activo, herramienta o solicitante; con menos de
+  /// [minimoCaracteresBusquedaPrestamos] caracteres no se manda `q`. Cada préstamo
+  /// trae custodio, herramienta, fechas y los días de retraso al día de hoy.
+  Future<PaginaPrestamos> activos({
+    required int pagina,
+    required int porPagina,
+    String consulta = '',
+  }) async {
+    final texto = consulta.trim();
+    try {
+      final respuesta = await _dio.get<Map<String, dynamic>>(
+        '/prestamos/activos',
+        queryParameters: {
+          if (texto.length >= minimoCaracteresBusquedaPrestamos) 'q': texto,
+          'pagina': pagina,
+          'porPagina': porPagina,
+        },
+      );
+      return PaginaPrestamos.fromJson(
+        respuesta.data!,
+        pagina: pagina,
+        porPagina: porPagina,
+      );
+    } on DioException catch (e) {
+      throw ErrorNegocio.desdeDio(e);
+    }
+  }
 }
 
 final proveedorPrestamosRepositorio = Provider<PrestamosRepositorio>(
