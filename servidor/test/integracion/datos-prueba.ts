@@ -127,6 +127,34 @@ export class DatosDePrueba {
     return filas.flatMap((fila) => (fila.trabajador_id === null ? [] : [fila.trabajador_id]));
   }
 
+  // Un préstamo vencido del campus que no sea de una corrida de prueba. La API no deja
+  // fechar un préstamo en el pasado, así que se usa uno que ya exista en la base.
+  async prestamoVencido(): Promise<{ id: number; codigo: string; trabajadorId: number | null }> {
+    const filas = exigir(
+      'Préstamo vencido',
+      await this.cliente
+        .from('vista_seguimiento_prestamos')
+        .select('prestamo_id, codigo, trabajador_id')
+        .eq('campus_id', this.campusId)
+        .eq('seguimiento', 'VENCIDO')
+        .not('codigo', 'like', `${PREFIJO}%`)
+        .order('prestamo_id')
+        .limit(1),
+    );
+    const fila = filas[0];
+    if (!fila || fila.prestamo_id === null || fila.codigo === null) {
+      throw new Error(
+        `No hay préstamos vencidos en el campus ${this.campusId}: presta una herramienta por ` +
+          '1 día y espera a que venza (ver README).',
+      );
+    }
+    return {
+      id: Number(fila.prestamo_id),
+      codigo: fila.codigo,
+      trabajadorId: fila.trabajador_id === null ? null : Number(fila.trabajador_id),
+    };
+  }
+
   // Movimientos de inventario que dejó una boleta (folio BOL-).
   async movimientosDe(folio: string): Promise<MovimientoDeBoleta[]> {
     const filas = exigir(
