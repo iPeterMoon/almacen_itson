@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/errores/error_negocio.dart';
 import '../../../core/tema/tema.dart';
 import '../../../core/widgets/barra_navegacion.dart';
 import '../../ventanilla/presentacion/ventanilla_rutas.dart'
     show rutaNuevaEntrega;
 import '../../ventanilla/presentacion/widgets/encabezado_ventanilla.dart';
+import '../datos/prestamos_repositorio.dart';
+import 'exportar_prestamos_controlador.dart';
 import 'widgets/historial_prestamos_tabla.dart';
 import 'widgets/panel_prestamos_activos.dart';
 
@@ -72,23 +76,16 @@ class _PrestamosPageState extends State<PrestamosPage> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    // Como en el Figma, "Exportar Excel" solo va en el historial.
-                    if (_pestana == PestanaPrestamos.historial) ...[
-                      OutlinedButton.icon(
-                        // Pendiente (HU10 E7): descargar el Excel del historial con
-                        // GET /prestamos/exportar. Por ahora no hace nada.
-                        onPressed: () {},
-                        icon: const Icon(
-                          Icons.download_outlined,
-                          color: Colores.primario,
-                        ),
-                        label: const Text(
-                          'Exportar Excel',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                    ],
+                    // AI-118: en las dos pestañas, con la búsqueda de la que se ve.
+                    BotonExportarPrestamos(
+                      vista: switch (_pestana) {
+                        PestanaPrestamos.activos =>
+                          VistaExportacionPrestamos.panel,
+                        PestanaPrestamos.historial =>
+                          VistaExportacionPrestamos.historial,
+                      },
+                    ),
+                    const SizedBox(width: 12),
                     FilledButton.icon(
                       // SUPUESTO: los préstamos se registran con la boleta de
                       // Ventanilla (herramientas, HU8). Al terminar o cancelar se
@@ -106,6 +103,69 @@ class _PrestamosPageState extends State<PrestamosPage> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Aviso al terminar de exportar (AI-118): dónde quedó el archivo y, si se cortó en
+/// el tope del servidor, cuántos préstamos no alcanzaron a entrar.
+String mensajeExportacionPrestamos(ExportacionPrestamos r) {
+  final guardado = 'Se guardó ${r.nombre} en ${r.carpeta}.';
+  if (!r.recortado) return guardado;
+  return '$guardado Trae solo los primeros ${ArchivoPrestamos.maximoFilas} de '
+      '${r.total} préstamos; usa la búsqueda para exportar el resto.';
+}
+
+const mensajeErrorExportacionPrestamos =
+    'No se pudieron exportar los préstamos. Intenta de nuevo.';
+
+/// "Exportar Excel" (AI-118): descarga los préstamos de [vista] con la búsqueda
+/// activa y los guarda en Descargas. Mientras exporta se desactiva y muestra un
+/// indicador; al terminar avisa dónde quedó el archivo o muestra el error.
+class BotonExportarPrestamos extends ConsumerWidget {
+  const BotonExportarPrestamos({super.key, required this.vista});
+
+  final VistaExportacionPrestamos vista;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(exportarPrestamosProvider, (anterior, estado) {
+      // Solo se avisa cuando termina una exportación (de cargando a listo o error).
+      if (anterior?.isLoading != true || estado.isLoading) return;
+      final mensaje = switch (estado) {
+        AsyncError(:final error) =>
+          error is ErrorNegocio
+              ? error.mensaje
+              : mensajeErrorExportacionPrestamos,
+        AsyncData(:final value?) => mensajeExportacionPrestamos(value),
+        _ => null,
+      };
+      if (mensaje == null) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(mensaje),
+            duration: const Duration(seconds: 6),
+          ),
+        );
+    });
+    final exportando = ref.watch(exportarPrestamosProvider).isLoading;
+
+    return OutlinedButton.icon(
+      onPressed: exportando
+          ? null
+          : () => ref.read(exportarPrestamosProvider.notifier).exportar(vista),
+      icon: exportando
+          ? const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.download_outlined, color: Colores.primario),
+      label: const Text(
+        'Exportar Excel',
+        style: TextStyle(fontWeight: FontWeight.w700),
       ),
     );
   }

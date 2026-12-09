@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 // Error que la pantalla puede mostrar tal cual. El servidor ya convierte el
@@ -62,6 +64,24 @@ class ErrorNegocio implements Exception {
       default:
         return const ErrorNegocio(codigoInesperado, mensajeInesperado);
     }
+  }
+
+  // Igual que [ErrorNegocio.desdeDio], para peticiones que piden bytes (descargas
+  // de Excel): Dio deja también el cuerpo de un error como bytes. Si es el JSON de
+  // error del servidor ({ codigo, mensaje }) se lee para mostrar su mensaje.
+  factory ErrorNegocio.desdeDescarga(DioException error) {
+    final datos = error.response?.data;
+    if (error.error is! ErrorNegocio && datos is List<int>) {
+      try {
+        final json = jsonDecode(utf8.decode(datos));
+        if (json is Map<String, dynamic>) {
+          return ErrorNegocio.fromJson(json, estadoHttp: error.response?.statusCode);
+        }
+      } on FormatException {
+        // No era JSON: se usa el mensaje genérico de desdeDio.
+      }
+    }
+    return ErrorNegocio.desdeDio(error);
   }
 
   @override

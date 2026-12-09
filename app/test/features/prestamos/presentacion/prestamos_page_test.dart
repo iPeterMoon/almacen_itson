@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:almacen_itson/arranque.dart';
+import 'package:almacen_itson/core/archivos/guardador_archivos.dart';
 import 'package:almacen_itson/core/errores/error_negocio.dart';
 import 'package:almacen_itson/core/tema/tema.dart';
 import 'package:almacen_itson/core/widgets/barra_navegacion.dart';
@@ -17,7 +20,11 @@ import 'prestamos_falsos.dart';
 
 const _espera = Duration(milliseconds: 350);
 
-Future<GoRouter> _abrir(WidgetTester tester, PrestamosRepoFalso repo) async {
+Future<GoRouter> _abrir(
+  WidgetTester tester,
+  PrestamosRepoFalso repo, {
+  GuardadorFalso? guardador,
+}) async {
   // Tableta en vertical, ancho lógico de 800 como el prototipo. Más alta que el Figma
   // (1280) para que el panel completo, con paginador y botones, quepa sin desplazarse.
   tester.view.physicalSize = const Size(1200, 3300);
@@ -26,7 +33,12 @@ Future<GoRouter> _abrir(WidgetTester tester, PrestamosRepoFalso repo) async {
 
   final c = ProviderContainer(
     retry: reintentoProveedores,
-    overrides: [proveedorPrestamosRepositorio.overrideWithValue(repo)],
+    overrides: [
+      proveedorPrestamosRepositorio.overrideWithValue(repo),
+      proveedorGuardadorArchivos.overrideWithValue(
+        guardador ?? GuardadorFalso(),
+      ),
+    ],
   );
   addTearDown(c.dispose);
   // Ventanilla y la boleta se sustituyen por pantallas simples: aquí solo importa
@@ -131,26 +143,142 @@ void main() {
       },
     );
 
+    testWidgets('"Exportar Excel" aparece en las dos pestañas', (tester) async {
+      await _abrir(tester, PrestamosRepoFalso());
+      expect(find.text('Exportar Excel'), findsOneWidget);
+      expect(find.byIcon(Icons.download_outlined), findsOneWidget);
+
+      await _irAlHistorial(tester);
+      expect(find.text('Exportar Excel'), findsOneWidget);
+    });
+  });
+
+  group('Exportar Excel (AI-118)', () {
+    Finder boton() => find.widgetWithText(OutlinedButton, 'Exportar Excel');
+
+    Future<void> tocarExportar(WidgetTester tester) async {
+      await tester.ensureVisible(boton());
+      await tester.tap(boton());
+      await tester.pumpAndSettle();
+    }
+
     testWidgets(
-      '"Exportar Excel" solo aparece en el historial y por ahora no hace nada',
+      'en el panel exporta los activos con su búsqueda y avisa dónde quedó',
       (tester) async {
         final repo = PrestamosRepoFalso();
-        await _abrir(tester, repo);
-        expect(find.text('Exportar Excel'), findsNothing);
+        final guardador = GuardadorFalso();
+        await _abrir(tester, repo, guardador: guardador);
+        await _buscarActivo(tester, 'taladro');
 
-        await _irAlHistorial(tester);
-        expect(find.text('Exportar Excel'), findsOneWidget);
-        expect(find.byIcon(Icons.download_outlined), findsOneWidget);
-        final pedidos = repo.historialPedidos.length;
+        await tocarExportar(tester);
 
-        await tester.tap(find.text('Exportar Excel'));
-        await tester.pumpAndSettle();
-
-        expect(tester.takeException(), isNull);
-        expect(repo.historialPedidos, hasLength(pedidos));
-        expect(find.byType(PrestamosPage), findsOneWidget);
+        expect(repo.exportaciones.single, (
+          vista: VistaExportacionPrestamos.panel,
+          consulta: 'taladro',
+        ));
+        expect(guardador.nombres, ['prestamos-2026-12-06.xlsx']);
+        expect(
+          find.text('Se guardó prestamos-2026-12-06.xlsx en Descargas.'),
+          findsOneWidget,
+        );
       },
     );
+
+    testWidgets('en el historial exporta el historial con su búsqueda', (
+      tester,
+    ) async {
+      final repo = PrestamosRepoFalso();
+      await _abrir(tester, repo);
+      await _irAlHistorial(tester);
+      await _escribir(
+        tester,
+        'Buscar por activo, equipo o solicitante',
+        'fernanda',
+      );
+
+      await tocarExportar(tester);
+
+      expect(repo.exportaciones.single, (
+        vista: VistaExportacionPrestamos.historial,
+        consulta: 'fernanda',
+      ));
+    });
+
+    testWidgets(
+      'mientras exporta el botón se desactiva y muestra un indicador',
+      (tester) async {
+        final repo = PrestamosRepoFalso()
+          ..exportarPendiente = Completer<void>();
+        await _abrir(tester, repo);
+
+        await tester.ensureVisible(boton());
+        await tester.tap(boton());
+        await tester.pump();
+
+        expect(tester.widget<OutlinedButton>(boton()).onPressed, isNull);
+        expect(
+          find.descendant(
+            of: boton(),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        repo.exportarPendiente!.complete();
+        await tester.pumpAndSettle();
+        expect(tester.widget<OutlinedButton>(boton()).onPressed, isNotNull);
+        expect(repo.exportaciones, hasLength(1));
+      },
+    );
+
+    testWidgets('si el archivo se cortó avisa cuántos préstamos faltaron', (
+      tester,
+    ) async {
+      final repo = PrestamosRepoFalso()..totalExportado = 1200;
+      await _abrir(tester, repo);
+
+      await tocarExportar(tester);
+
+      expect(
+        find.text(
+          'Se guardó prestamos-2026-12-06.xlsx en Descargas. Trae solo los '
+          'primeros 1000 de 1200 préstamos; usa la búsqueda para exportar el resto.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('muestra el mensaje del error y deja volver a intentar', (
+      tester,
+    ) async {
+      final repo = PrestamosRepoFalso()
+        ..errorExportar = const ErrorNegocio(
+          ErrorNegocio.codigoSinConexion,
+          ErrorNegocio.mensajeSinConexion,
+        );
+      await _abrir(tester, repo);
+
+      await tocarExportar(tester);
+
+      expect(find.text(ErrorNegocio.mensajeSinConexion), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(boton()).onPressed, isNotNull);
+    });
+
+    testWidgets('si no se pudo guardar el archivo lo dice', (tester) async {
+      final guardador = GuardadorFalso()
+        ..error = const ErrorNegocio(
+          GuardadorArchivosDispositivo.codigoNoGuardado,
+          GuardadorArchivosDispositivo.mensajeNoGuardado,
+        );
+      await _abrir(tester, PrestamosRepoFalso(), guardador: guardador);
+
+      await tocarExportar(tester);
+
+      expect(
+        find.text(GuardadorArchivosDispositivo.mensajeNoGuardado),
+        findsOneWidget,
+      );
+    });
   });
 
   group('pestaña Préstamos activos', () {
