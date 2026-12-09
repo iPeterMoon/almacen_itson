@@ -290,8 +290,9 @@ Para borrar el contenedor: `docker rm -f almacenes-pruebas`.
 ## Pruebas de integración (API + base)
 
 `servidor/test/integracion/` recorre la API real contra la base de pruebas `almacenes-itson-pruebas`,
-sin simular nada: inicio de sesión, firmas, funciones y RLS. Hoy cubre la HU8 (préstamo de
-herramientas y boleta combinada).
+sin simular nada: inicio de sesión, firmas, funciones y RLS. Cubre la HU8 (préstamo de
+herramientas y boleta combinada), la HU10 (panel, historial, detalle, Excel y avisos de vencidos) y la
+HU11.
 
 ```bash
 cd servidor && npm run test:integracion
@@ -304,7 +305,7 @@ en una base compartida.
 - Crea sus propios activos (`TEST-HU8-…`); al terminar los devuelve, los da de baja y reingresa el
   material. Las boletas, los préstamos y las firmas quedan registrados. Si una corrida se interrumpe,
   otra posterior limpia sus restos cuando tengan más de una hora.
-- El caso del solicitante con préstamo vencido necesita que haya **al menos un préstamo vencido en
+- Los casos del solicitante con préstamo vencido (HU8) y del préstamo vencido de la HU10 necesitan que haya **al menos un préstamo vencido en
   Náinari**. Si no hay ninguno, presta una herramienta por 1 día y espera a que venza.
 
 ## Antes de subir cambios
