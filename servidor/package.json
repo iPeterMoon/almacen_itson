@@ -84,5 +84,10 @@
     "setupFiles": [
       "<rootDir>/test/entorno-pruebas.ts"
     ]
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "^0.12.5"
+    }
   }
 }
