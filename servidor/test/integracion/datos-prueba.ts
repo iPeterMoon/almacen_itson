@@ -246,4 +246,50 @@ export class DatosDePrueba {
     if (filas.length === 0) throw new Error(`El campus ${this.campusId} no tiene almacenes.`);
     return filas[0].id;
   }
+
+  // HU9: bitácora de cambios de estado del activo (tabla historial_estados_activo), de
+  // la más antigua a la más reciente.
+  async historialEstadosDe(activo: ActivoDePrueba): Promise<CambioDeEstado[]> {
+    return exigir(
+      `Historial de estados de ${activo.codigo}`,
+      await this.cliente
+        .from('historial_estados_activo')
+        .select('estado_anterior, estado_nuevo, motivo, folio')
+        .eq('activo_id', activo.id)
+        .order('id'),
+    );
+  }
+
+  // HU9: limpiar() no toca los activos en ROBO_EXTRAVIO porque no tienen préstamo que
+  // devolver. Se dan de baja aparte: los de esta corrida y los que dejó una interrumpida
+  // hace más de una hora, con el mismo margen que limpiarRestos().
+  async darDeBajaRobados(): Promise<void> {
+    const activos = exigir(
+      'Activos robados por dar de baja',
+      await this.cliente
+        .from('activos')
+        .select('id, codigo, creado_en')
+        .like('codigo', `${PREFIJO}%`)
+        .eq('estado', 'ROBO_EXTRAVIO'),
+    );
+    const limite = Date.now() - MS_RESTO;
+    const fallos: string[] = [];
+    for (const activo of activos) {
+      const deEstaCorrida = activo.codigo.startsWith(`${this.etiqueta}-`);
+      if (!deEstaCorrida && new Date(activo.creado_en).getTime() >= limite) continue;
+      try {
+        await this.cambiarEstado(activo, 'DE_BAJA');
+      } catch (error) {
+        fallos.push(error instanceof Error ? error.message : String(error));
+      }
+    }
+    if (fallos.length > 0) throw new Error(`No se limpió todo:\n${fallos.join('\n')}`);
+  }
+}
+
+export interface CambioDeEstado {
+  estado_anterior: string | null;
+  estado_nuevo: string;
+  motivo: string;
+  folio: string | null;
 }
