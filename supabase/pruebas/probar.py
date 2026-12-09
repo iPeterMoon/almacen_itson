@@ -1233,6 +1233,45 @@ caso("Seg", "Un usuario desactivado no marca avisos", None,
      f"set local role authenticated; set local request.jwt.claim.sub = '{CEN}'; "
      f"{marcar()}; rollback", espera="SIN_PERMISO")
 
+# ---------- HU10: estados con sus días y búsqueda entre campus ----------
+# Cada caso mueve la fecha prevista de ACT-700 (Centro, prestado a Juan) y la deshace con
+# rollback. Muestra seguimiento|días restantes|días de retraso ("-" = sin valor).
+def dias_si_vence(cuando, consulta="vista"):
+    columnas = ("seguimiento||'|'||coalesce(dias_restantes::text, '-')||'|'||"
+                "coalesce(dias_retraso::text, '-')")
+    origen = ("vista_seguimiento_prestamos where activo_id = " + str(A70[0]) if consulta == "vista"
+              else "buscar_prestamos('ACT-700')")
+    return (f"begin; update prestamos set fecha_prevista = v.f, prestado_en = v.f - interval '3 days' "
+            f"from (select ({cuando}) as f) v where activo_id = {A70[0]} and estado = 'ACTIVO'; "
+            f"set local role authenticated; set local request.jwt.claim.sub = '{CEN}'; "
+            f"select {columnas} from {origen}; rollback")
+def en_hmo(dias, hora):
+    return (f"((now() at time zone 'America/Hermosillo')::date + {dias} + time '{hora}') "
+            f"at time zone 'America/Hermosillo'")
+caso("HU10 E2", "Vence en 5 días: vigente con 5 días restantes y sin retraso", None,
+     dias_si_vence(en_hmo(5, '12:00')), contiene="VIGENTE|5|-")
+caso("HU10 E3", "Vence hoy antes de medianoche: próximo a vencer con 0 días restantes", None,
+     dias_si_vence(en_hmo(0, '23:59:59')), contiene="PROXIMO_A_VENCER|0|-")
+caso("HU10 E1", "Venció ayer a las 23:59: vencido con 1 día de retraso y sin días restantes", None,
+     dias_si_vence(en_hmo(-1, '23:59')), contiene="VENCIDO|-|1")
+caso("HU10 E1", "Venció hace 10 días: vencido con 10 días de retraso", None,
+     dias_si_vence(en_hmo(-10, '09:00')), contiene="VENCIDO|-|10")
+caso("HU10 E5", "La búsqueda devuelve el mismo estado y días que la vista", None,
+     dias_si_vence(en_hmo(-3, '09:00'), consulta="busqueda"), contiene="VENCIDO|-|3")
+caso("HU10 E5", "La búsqueda de un próximo a vencer trae sus días restantes", None,
+     dias_si_vence(en_hmo(1, '08:00'), consulta="busqueda"), contiene="PROXIMO_A_VENCER|1|-")
+
+# Náinari no ve los préstamos de Centro con ningún criterio de búsqueda.
+caso("Seg", "Náinari no encuentra un préstamo de Centro por código", NAI,
+     buscar_prestamos("'ACT-702'"), contiene="[]")
+caso("Seg", "Náinari no encuentra los préstamos de Juan (Centro) por solicitante", NAI,
+     buscar_prestamos("'juan perez soto'"), contiene="[]")
+caso("Seg", "Náinari tampoco los ve consultando la vista directamente", NAI,
+     f"select 'centro='||count(*) from vista_seguimiento_prestamos where campus_id = {CEN_ID}",
+     contiene="centro=0")
+caso("HU10 E5", "Centro sí encuentra el mismo préstamo por código y por solicitante", CEN,
+     buscar_prestamos("'juan perez'", "'{VENCIDO}'"), contiene="[ACT-702]")
+
 cuadre = admin("""select count(*) from existencias e where e.cantidad <>
   (select coalesce(sum(m.cantidad),0) from movimientos_inventario m where m.producto_id=e.producto_id and m.ubicacion_id=e.ubicacion_id)""")
 resultados.append((cuadre == "0", "Kardex", "Saldo = suma del historial en cada ubicación", f"descuadres: {cuadre}"))
