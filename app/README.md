@@ -17,7 +17,25 @@ flutter test
 prefijo automáticamente. Si da 404, revisa el log del servidor: la ruta debe empezar con
 `/api/v1/...`.
 
-> Por ahora la app solo abre una pantalla en blanco: es la estructura base.
+## Generar la APK
+
+Contra la API desplegada en Render (base de pruebas):
+
+```bash
+cd app
+flutter build apk --release --split-per-abi \
+  --dart-define=API_URL=https://almacenes-itson-api.onrender.com/api/v1
+```
+
+Queda en `build/app/outputs/flutter-apk/`; casi todos los teléfonos usan
+`app-arm64-v8a-release.apk` (sin `--split-per-abi` sale una sola `app-release.apk` más grande
+que sirve en cualquiera). Se instala aceptando "orígenes desconocidos".
+
+- Sin `--dart-define=API_URL` la ventanilla usa datos simulados.
+- El release se firma con la llave de debug: sirve para demos, no para la Play Store.
+- En el plan gratuito, Render duerme el servidor tras 15 min sin uso y tarda de 30 a 60 s en
+  despertar, más que el tiempo de espera de la app. Antes de usarla, abre
+  <https://almacenes-itson-api.onrender.com/api/v1/salud> y espera a que responda.
 
 ## Paquetes acordados
 
