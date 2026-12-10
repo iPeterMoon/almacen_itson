@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errores/error_negocio.dart';
+import '../../alertas/presentacion/notificaciones_controlador.dart';
 import '../../ventanilla/presentacion/entrega_controlador.dart'
     show relojProvider;
 import '../../ventanilla/datos/dias_prestamo.dart' show aHoraDeHermosillo;
@@ -191,7 +192,9 @@ class ReportarRoboExtravioControlador extends Notifier<RegistroRoboExtravio> {
         ..invalidate(panelPrestamosProvider)
         ..invalidate(equipoNoDevueltoProvider)
         ..invalidate(historialPrestamosProvider)
-        ..invalidate(proveedorPrestamoDetalle(prestamo.id));
+        ..invalidate(proveedorPrestamoDetalle(prestamo.id))
+        // La campana deja de contar el aviso de vencido de este préstamo.
+        ..invalidate(notificacionesProvider);
       if (ref.mounted) state = state.copyWith(enviando: false, folio: folio);
       return true;
     } on ErrorNegocio catch (e) {

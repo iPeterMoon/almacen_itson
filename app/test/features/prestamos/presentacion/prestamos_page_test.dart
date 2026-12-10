@@ -293,6 +293,9 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Equipo no devuelto'), findsOneWidget);
+      // La tabla solo trae los vigentes; "Préstamos activos" queda en la pestaña.
+      expect(find.text('Préstamos vigentes'), findsOneWidget);
+      expect(find.text('Préstamos activos'), findsOneWidget);
       for (final columna in PanelPrestamosActivos.encabezados) {
         expect(find.text(columna), findsOneWidget);
       }
@@ -454,7 +457,7 @@ void main() {
     ) async {
       await _abrir(tester, PrestamosRepoFalso(activos: []));
 
-      expect(find.text('No hay préstamos activos.'), findsOneWidget);
+      expect(find.text('No hay préstamos vigentes.'), findsOneWidget);
       expect(
         find.text('No hay equipo pendiente de devolución.'),
         findsOneWidget,

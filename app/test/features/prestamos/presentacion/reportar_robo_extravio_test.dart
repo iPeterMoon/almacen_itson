@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:almacen_itson/arranque.dart';
 import 'package:almacen_itson/core/errores/error_negocio.dart';
 import 'package:almacen_itson/core/tema/tema.dart';
+import 'package:almacen_itson/features/alertas/datos/notificaciones_repositorio.dart';
+import 'package:almacen_itson/features/alertas/presentacion/notificaciones_controlador.dart';
+import 'package:almacen_itson/features/autenticacion/datos/almacen_sesion.dart';
+import 'package:almacen_itson/features/autenticacion/presentacion/sesion_controlador.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamo.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamo_detalle.dart';
 import 'package:almacen_itson/features/prestamos/datos/prestamos_repositorio.dart';
@@ -17,6 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../alertas/presentacion/campana_avisos_test.dart' as avisos;
 import 'prestamos_falsos.dart';
 
 // Préstamo del 17/10/2026 08:57 a.m. (Hermosillo, 15:57 UTC), vencido.
@@ -446,6 +451,36 @@ void main() {
     expect(await envio, isTrue);
     await c.read(panelPrestamosProvider.future);
     expect(repo.panelPedidos.length, greaterThan(antes));
+  });
+
+  test('al registrar se actualiza la campana', () async {
+    final repoAvisos = avisos.RepositorioAvisosFalso([avisos.aviso(1)]);
+    final c = ProviderContainer(
+      overrides: [
+        proveedorAlmacenSesion.overrideWithValue(
+          AlmacenSesionMemoria(avisos.sesion()),
+        ),
+        proveedorNotificacionesRepositorio.overrideWithValue(repoAvisos),
+        proveedorPrestamosRepositorio.overrideWithValue(PrestamosRepoFalso()),
+      ],
+    );
+    addTearDown(c.dispose);
+    c.listen(reportarRoboExtravioProvider, (_, _) {});
+    c.listen(notificacionesProvider, (_, _) {});
+    await c.read(controladorSesionProvider.future);
+    expect((await c.read(notificacionesProvider.future)).noLeidas, 1);
+
+    // El servidor ya no manda el aviso de un préstamo cerrado.
+    repoAvisos.avisos = [];
+    final control = _control(c)
+      ..elegirTipo(TipoIncidente.extravio)
+      ..setFecha(DateTime(2026, 10, 18))
+      ..setLugar('Taller')
+      ..setDescripcion('No se encontró.')
+      ..setConfirmado(true);
+    expect(await control.registrar(_prestamo), isTrue);
+
+    expect((await c.read(notificacionesProvider.future)).noLeidas, 0);
   });
 
   testWidgets('mientras se envía, "atrás" no cierra el diálogo', (
