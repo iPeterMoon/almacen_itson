@@ -34,17 +34,30 @@ class _VentanillaEntregaPageState extends ConsumerState<VentanillaEntregaPage> {
 
   bool _revalidando = false;
 
+  // Única forma de pasar al siguiente paso. Las herramientas de alguien sin registro se
+  // quitan justo al avanzar, con el estado actual, para no perderlas si no se avanza.
+  void _avanzar() {
+    final c = ref.read(entregaControllerProvider.notifier);
+    final e = ref.read(entregaControllerProvider);
+    if (e.paso == 0 && e.sinRegistro && e.activos.isNotEmpty) {
+      c.quitarActivos();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Se quitaron las herramientas: solo se prestan a personal registrado.')));
+    }
+    c.avanzar();
+  }
+
   // Al salir del paso 1 con materiales ya agregados (se regresó a cambiar el
   // solicitante) se vuelven a validar con el nuevo solicitante. Los que ahora
   // rompen una regla vuelven a pedir el motivo; si se cancela, se quitan.
   Future<void> _siguiente() async {
     final c = ref.read(entregaControllerProvider.notifier);
     final e = ref.read(entregaControllerProvider);
+    final mensajero = ScaffoldMessenger.of(context);
     if (e.paso != 0 || e.materiales.isEmpty) {
-      c.avanzar();
+      _avanzar();
       return;
     }
-    final mensajero = ScaffoldMessenger.of(context);
     setState(() => _revalidando = true);
     try {
       final pendientes = await c.revalidarMateriales();
@@ -55,6 +68,8 @@ class _VentanillaEntregaPageState extends ConsumerState<VentanillaEntregaPage> {
           builder: (_) => DialogoSugerenciaAutorizacion(
               material: item.material, cantidad: item.cantidad, unidad: item.unidad, alerta: alerta),
         );
+        // Si la pantalla se cerró, la boleta actual ya puede ser otra.
+        if (!mounted) return;
         if (motivo != null) {
           c.establecerMotivoExcepcion(item.material.codigo, motivo);
         } else {
@@ -63,10 +78,13 @@ class _VentanillaEntregaPageState extends ConsumerState<VentanillaEntregaPage> {
               content: Text('Se quitó ${item.material.concepto}: requiere un motivo.')));
         }
       }
-      c.avanzar();
+      if (!mounted) return;
+      _avanzar();
     } on ErrorNegocio catch (err) {
+      if (!mounted) return;
       mensajero.showSnackBar(SnackBar(content: Text(err.mensaje)));
     } catch (_) {
+      if (!mounted) return;
       mensajero.showSnackBar(
           const SnackBar(content: Text('No se pudo conectar con el servidor.')));
     } finally {
@@ -125,7 +143,14 @@ class _VentanillaEntregaPageState extends ConsumerState<VentanillaEntregaPage> {
               child: Column(
                 children: [
                   IndicadorPasos(actual: e.paso),
-                  Expanded(child: cuerpo),
+                  // Mientras se revalida no se edita el paso 1: los materiales quedarían
+                  // validados con otro solicitante. ExcludeFocus cierra el teclado.
+                  Expanded(
+                    child: ExcludeFocus(
+                      excluding: _revalidando,
+                      child: AbsorbPointer(absorbing: _revalidando, child: cuerpo),
+                    ),
+                  ),
                   // HU8: explica por qué "Siguiente" está deshabilitado.
                   if (e.paso == 1 && e.hayDiasInvalidos)
                     const Padding(

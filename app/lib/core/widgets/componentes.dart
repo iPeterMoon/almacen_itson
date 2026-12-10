@@ -334,12 +334,15 @@ class BotonPestana extends StatelessWidget {
   const BotonPestana({super.key, required this.texto, required this.seleccionado, required this.onTap});
   final String texto;
   final bool seleccionado;
-  final VoidCallback onTap;
+
+  /// null deshabilita la pestaña.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
+      enabled: onTap != null,
       selected: seleccionado,
       child: Material(
         color: seleccionado ? Colores.primario : Colors.white,
@@ -356,7 +359,9 @@ class BotonPestana extends StatelessWidget {
             child: Text(texto,
                 style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: seleccionado ? Colors.white : Colores.texto)),
+                    color: seleccionado
+                        ? Colors.white
+                        : (onTap == null ? Colores.textoSuave : Colores.texto))),
           ),
         ),
       ),
