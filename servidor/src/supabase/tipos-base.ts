@@ -1975,6 +1975,18 @@ export type Database = {
         }[]
       }
       validar_almacen: { Args: { p_almacen_id: number }; Returns: number }
+      validar_boleta: {
+        Args: {
+          p_campus_id?: number
+          p_herramientas?: Json
+          p_materiales?: Json
+          p_solicitante_nombre?: string
+          p_solicitante_unidad?: string
+          p_trabajador_id?: number
+          p_zona_id?: number
+        }
+        Returns: undefined
+      }
       validar_material: {
         Args: {
           p_campus_id?: number

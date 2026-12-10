@@ -79,6 +79,24 @@ export class BoletasController {
     return this.boletas.validarMaterial(usuario.token, dto);
   }
 
+  // La app la llama antes de subir las firmas: si la boleta se rechaza, no quedan firmas sueltas.
+  @Post('validar')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Rol.Almacenista, Rol.Supervisor, Rol.SupervisorJefe, Rol.Admin)
+  @ApiOperation({
+    summary: 'Valida una boleta completa sin crearla',
+    description:
+      'Mismo cuerpo y mismos errores que crear la boleta (las firmas no hacen falta). ' +
+      'No crea ni modifica nada; la creación vuelve a validar todo.',
+  })
+  @ApiOkResponse({
+    description: 'La boleta se puede crear.',
+    schema: { example: { valida: true } },
+  })
+  validar(@UsuarioActual() usuario: UsuarioAutenticado, @Body() dto: CrearBoletaDto) {
+    return this.confirmacion.validarBoleta(usuario, dto);
+  }
+
   // La app sube primero cada firma y luego manda la ruta devuelta al crear la boleta.
   @Post('firmas')
   @Roles(Rol.Almacenista, Rol.Supervisor, Rol.SupervisorJefe, Rol.Admin)

@@ -506,6 +506,60 @@ describe('ConfirmacionService', () => {
     });
   });
 
+  describe('validarBoleta', () => {
+    const DTO = {
+      materiales: [{ productoId: 12, cantidad: 10 }],
+      trabajadorId: 15,
+      zonaId: 3,
+      campusId: 2,
+    };
+
+    it('responde válida sin crear la boleta', async () => {
+      const validar = jest.fn().mockResolvedValue(undefined);
+      const crear = jest.fn();
+      const servicio = crearServicio({ validar, crear });
+
+      await expect(servicio.validarBoleta(USUARIO, DTO)).resolves.toEqual({ valida: true });
+      expect(validar).toHaveBeenCalledWith('token', DTO);
+      expect(crear).not.toHaveBeenCalled();
+    });
+
+    it('detalla el stock insuficiente igual que al crear la boleta', async () => {
+      const servicio = crearServicio(
+        {
+          validar: jest
+            .fn()
+            .mockRejectedValue(new ErrorNegocio('STOCK_INSUFICIENTE', 'No alcanza.')),
+          validarMaterial: jest
+            .fn()
+            .mockResolvedValue({ stockSuficiente: false, disponible: 4, cantidadSugerida: 4 }),
+        },
+        {
+          productos: {
+            data: {
+              codigo: 'JAB-001',
+              nombre_estandar: 'Jabón líquido',
+              unidades_medida: { nombre: 'Litro' },
+            },
+            error: null,
+          },
+        },
+      );
+
+      await expect(servicio.validarBoleta(USUARIO, DTO)).rejects.toMatchObject({
+        codigo: 'STOCK_INSUFICIENTE',
+        datos: { codigo: 'JAB-001', solicitado: 10, disponible: 4, cantidadSugerida: 4 },
+      });
+    });
+
+    it('deja pasar sin cambios los demás errores de negocio', async () => {
+      const error = new ErrorNegocio('ACTIVO_PRESTADO', 'ACT-104 está prestado.');
+      const servicio = crearServicio({ validar: jest.fn().mockRejectedValue(error) });
+
+      await expect(servicio.validarBoleta(USUARIO, DTO)).rejects.toBe(error);
+    });
+  });
+
   describe('obtenerResumen', () => {
     it('arma el resumen de una boleta entregada', async () => {
       const boletas = { obtener: jest.fn().mockResolvedValue(detalle()) };

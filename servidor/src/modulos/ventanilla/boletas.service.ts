@@ -283,17 +283,7 @@ export class BoletasService {
   // Traduce el DTO de la API al JSON que espera crear_boleta. La base decide el estado
   // final, descuenta inventario y genera folio dentro de una sola transacción.
   async crear(token: string, dto: CrearBoletaDto) {
-    // Se responde 400 antes de llamar a la base; crear_boleta también lo revisa.
-    if ((dto.materiales?.length ?? 0) + (dto.herramientas?.length ?? 0) === 0) {
-      throw new ErrorNegocio(
-        'BOLETA_VACIA',
-        'Agrega al menos un material o una herramienta.',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-    for (const material of dto.materiales ?? []) {
-      this.validarCantidadEntera(material.cantidad);
-    }
+    this.revisarRenglones(dto);
     const { data, error } = await this.supabase.clienteDeUsuario(token).rpc('crear_boleta', {
       // La API usa camelCase; las funciones RPC esperan snake_case.
       p_materiales: (dto.materiales ?? []).map((material) => ({
@@ -327,6 +317,43 @@ export class BoletasService {
       estado: fila.estado,
       alertas: fila.alertas ?? [],
     };
+  }
+
+  // Revisa la boleta con las mismas reglas que crear_boleta, sin guardar nada (AI-122).
+  async validar(token: string, dto: CrearBoletaDto): Promise<void> {
+    this.revisarRenglones(dto);
+    const { error } = await this.supabase.clienteDeUsuario(token).rpc('validar_boleta', {
+      p_materiales: (dto.materiales ?? []).map((material) => ({
+        producto_id: material.productoId,
+        cantidad: material.cantidad,
+        presentacion_id: material.presentacionId ?? null,
+        motivo_excepcion: material.motivoExcepcion ?? null,
+      })),
+      p_herramientas: (dto.herramientas ?? []).map((herramienta) => ({
+        activo_id: herramienta.activoId,
+        dias_prestamo: herramienta.diasPrestamo,
+      })),
+      p_trabajador_id: dto.trabajadorId,
+      p_solicitante_nombre: dto.solicitanteNombre,
+      p_solicitante_unidad: dto.solicitanteUnidad,
+      p_zona_id: dto.zonaId,
+      p_campus_id: dto.campusId,
+    });
+    if (error) throw this.errorDeBase(error);
+  }
+
+  // Se responde 400 antes de llamar a la base; crear_boleta también lo revisa.
+  private revisarRenglones(dto: CrearBoletaDto): void {
+    if ((dto.materiales?.length ?? 0) + (dto.herramientas?.length ?? 0) === 0) {
+      throw new ErrorNegocio(
+        'BOLETA_VACIA',
+        'Agrega al menos un material o una herramienta.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    for (const material of dto.materiales ?? []) {
+      this.validarCantidadEntera(material.cantidad);
+    }
   }
 
   // Listado paginado. Los campus permitidos los filtra RLS, no el cliente.
