@@ -468,7 +468,7 @@ class EntregaController extends Notifier<EntregaState> {
   /// Agrega un equipo a la boleta con 1 día de préstamo. Solo se agregan los
   /// disponibles; el servidor vuelve a validarlo al confirmar (HU8, Escenarios 2 y 3).
   void agregarActivo(ActivoCatalogo activo) {
-    if (!activo.disponible) return;
+    if (!activo.disponible || state.sinRegistro) return;
     if (state.activos.any((a) => a.activo.codigo == activo.codigo)) return;
     state = state.copyWith(
       activos: [
@@ -484,6 +484,8 @@ class EntregaController extends Notifier<EntregaState> {
   /// agrega igual y deja el aviso en [EntregaState.solicitanteConVencido]. Lanza
   /// [ErrorNegocio] con el mensaje ya traducido (ej. "Activo no encontrado").
   Future<ValidacionActivo?> validarYAgregarActivo(ActivoCatalogo activo) async {
+    // La base rechaza herramientas para alguien sin registro (HERRAMIENTA_SIN_SOLICITANTE).
+    if (state.sinRegistro) return null;
     if (state.validandoActivo != null) return null;
     if (state.activos.any((a) => a.activo.codigo == activo.codigo)) return null;
     state = state.copyWith(validandoActivo: activo.codigo);
@@ -526,6 +528,11 @@ class EntregaController extends Notifier<EntregaState> {
   void quitarActivo(String codigo) => state = state.copyWith(
     activos: state.activos.where((a) => a.activo.codigo != codigo).toList(),
   );
+
+  /// Quita todas las herramientas: se regresó al paso 1 y se cambió a un
+  /// solicitante sin registro.
+  void quitarActivos() =>
+      state = state.copyWith(activos: const [], solicitanteConVencido: false);
 
   /// Cambia los días de préstamo de una herramienta (entre 0 y [diasPrestamoMaximo]).
   /// 0 se acepta a propósito: es el campo vacío o en cero, y la boleta no avanza

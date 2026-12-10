@@ -49,8 +49,14 @@ class _DialogoAgregarMaterialState extends ConsumerState<DialogoAgregarMaterial>
   void _ajustar(int delta) {
     final nuevo = (_valor ?? 0) + delta;
     if (nuevo >= 1 && nuevo <= cantidadMaxima) {
-      setState(() => _cantidad.text = formatearCantidad(nuevo));
+      _cantidad.text = formatearCantidad(nuevo);
+      _quitarError();
     }
+  }
+
+  // El error era de la cantidad o la unidad anterior: al cambiarlas ya no aplica.
+  void _quitarError() {
+    if (_error != null) setState(() => _error = null);
   }
 
   Future<void> _agregar() async {
@@ -161,6 +167,7 @@ class _DialogoAgregarMaterialState extends ConsumerState<DialogoAgregarMaterial>
                         ],
                         textAlign: TextAlign.center,
                         validator: validarCantidad,
+                        onChanged: (_) => _quitarError(),
                         decoration: InputDecoration(
                           labelText: 'Cantidad',
                           prefixIcon: IconButton(
@@ -180,7 +187,10 @@ class _DialogoAgregarMaterialState extends ConsumerState<DialogoAgregarMaterial>
                         etiqueta: 'Unidad de medida',
                         valor: _unidad,
                         items: [for (final u in m.unidades) DropdownMenuItem(value: u, child: Text(u))],
-                        onChanged: (v) => setState(() => _unidad = v ?? _unidad),
+                        onChanged: (v) => setState(() {
+                          _unidad = v ?? _unidad;
+                          _error = null;
+                        }),
                       ),
                     ),
                   ],

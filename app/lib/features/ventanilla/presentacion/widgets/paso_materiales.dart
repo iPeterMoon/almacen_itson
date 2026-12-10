@@ -97,9 +97,14 @@ class _PasoMaterialesState extends ConsumerState<PasoMateriales> {
                   child: BotonPestana(
                       texto: 'Activos',
                       seleccionado: _pestana == 1,
-                      onTap: () => _cambiarPestana(1))),
+                      // Las herramientas solo se prestan a personal registrado.
+                      onTap: e.sinRegistro ? null : () => _cambiarPestana(1))),
             ]),
             const SizedBox(height: 12),
+            if (e.sinRegistro) ...[
+              const AvisoCaja(tipo: TipoAviso.info, mensaje: mensajeHerramientasSinRegistro),
+              const SizedBox(height: 12),
+            ],
             TextField(
               controller: _campo,
               inputFormatters: formattersSinEmojis,
@@ -172,6 +177,11 @@ class _FiltrosMateriales extends ConsumerWidget {
     ]);
   }
 }
+
+/// Por qué la pestaña Activos está deshabilitada (HU8).
+const mensajeHerramientasSinRegistro =
+    'Las herramientas solo se prestan a personal registrado. Para prestar una, '
+    'regresa y elige al solicitante de la lista.';
 
 // Mensajes de la búsqueda de materiales (AI-30 y AI-62).
 const mensajeEscribeParaBuscar = 'Escribe al menos 2 caracteres para buscar';

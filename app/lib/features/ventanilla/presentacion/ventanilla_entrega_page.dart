@@ -40,11 +40,16 @@ class _VentanillaEntregaPageState extends ConsumerState<VentanillaEntregaPage> {
   Future<void> _siguiente() async {
     final c = ref.read(entregaControllerProvider.notifier);
     final e = ref.read(entregaControllerProvider);
+    final mensajero = ScaffoldMessenger.of(context);
+    if (e.paso == 0 && e.sinRegistro && e.activos.isNotEmpty) {
+      c.quitarActivos();
+      mensajero.showSnackBar(const SnackBar(
+          content: Text('Se quitaron las herramientas: solo se prestan a personal registrado.')));
+    }
     if (e.paso != 0 || e.materiales.isEmpty) {
       c.avanzar();
       return;
     }
-    final mensajero = ScaffoldMessenger.of(context);
     setState(() => _revalidando = true);
     try {
       final pendientes = await c.revalidarMateriales();
