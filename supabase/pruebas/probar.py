@@ -1039,6 +1039,12 @@ caso("HU11 Imp", "Dos filas del mismo folio forman una sola boleta", CEN,
 caso("HU11 Imp", "Detalle usa el almacén declarado en la importación", CEN,
      "select materiales->0->>'almacen' from vista_detalle_boleta where folio='IMP-2025-0001'",
      contiene="Almacén 1")
+caso("HU11 Imp", "El detalle marca la importada y pone la dependencia en su campo", CEN,
+     "select importada||'|'||dependencia||'|'||coalesce(unidad, 'sin unidad') "
+     "from vista_detalle_boleta where folio='IMP-2025-0002'", contiene="true|MANTENIMIENTO|sin unidad")
+caso("HU11 E4", "Sin registro, el detalle conserva la unidad capturada", CEN,
+     D.format("importada||'|'||coalesce(dependencia, 'sin dependencia')||'|'||unidad", "solicitante_nombre='Ana'"),
+     contiene="false|sin dependencia|Centro")
 caso("HU11 Imp", "No se crea ningún préstamo ni boleta de herramienta", None,
      "select (select count(*) from prestamos where folio in "
      "(select folio from boletas where folio like 'IMP-2025-%'))||'|'||"
@@ -1271,6 +1277,19 @@ caso("Seg", "Náinari tampoco los ve consultando la vista directamente", NAI,
      contiene="centro=0")
 caso("HU10 E5", "Centro sí encuentra el mismo préstamo por código y por solicitante", CEN,
      buscar_prestamos("'juan perez'", "'{VENCIDO}'"), contiene="[ACT-702]")
+
+# ---------- HU11: comentarios en el detalle (AI-126) ----------
+caso("HU8", "Taladro para probar el comentario", CEN,
+     activo('ACT-204', 'Taladro de banco', 'DP-10', 'DP-10-1'), contiene="DISPONIBLE")
+ACT204 = admin("select id from activos where codigo='ACT-204'")
+caso("HU8", "La entrega guarda el comentario del material y el de la herramienta", CEN,
+     f"select estado from crear_boleta(p_materiales=>'[{{\"producto_id\":{P3},\"cantidad\":1,\"comentario\":\"Talla M\"}}]', "
+     f"p_herramientas=>'[{{\"activo_id\":{ACT204},\"dias_prestamo\":2,\"comentario\":\"  Con brocas  \"}}]', "
+     f"p_trabajador_id=>{MARIA}, p_numero_solicitud=>'COMENTARIOS', {FIRMAS})", contiene="ENTREGADA")
+caso("HU11 E4", "El detalle trae los comentarios y la boleta no es importada", CEN,
+     "select (d.materiales->0->>'comentario')||'|'||(d.herramientas->0->>'comentario')||'|'||d.importada "
+     "from vista_detalle_boleta d join boletas b on b.id=d.boleta_id where b.numero_solicitud='COMENTARIOS'",
+     contiene="Talla M|Con brocas|false")
 
 cuadre = admin("""select count(*) from existencias e where e.cantidad <>
   (select coalesce(sum(m.cantidad),0) from movimientos_inventario m where m.producto_id=e.producto_id and m.ubicacion_id=e.ubicacion_id)""")

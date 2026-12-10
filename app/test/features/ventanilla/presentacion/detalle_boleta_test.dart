@@ -178,6 +178,54 @@ void main() {
     expect(find.widgetWithText(EtiquetaEstadoActivo, 'Disponible'), findsOneWidget);
   });
 
+  testWidgets('muestra los comentarios de materiales y herramientas', (tester) async {
+    await _abrirDetalle(
+      tester,
+      _RepoFalso(
+        boleta: const DetalleBoleta(
+          id: 184,
+          folio: 'ENT-2026-0184',
+          solicitante: 'Juan Pérez Soto',
+          materiales: [
+            MaterialDeBoleta(
+                codigo: 'CD-1', concepto: 'Guantes', cantidad: 2, comentario: 'Talla M'),
+            MaterialDeBoleta(codigo: 'CD-2', concepto: 'Pinol', cantidad: 1),
+          ],
+          herramientas: [
+            HerramientaDeBoleta(
+                codigo: 'TAL-1',
+                nombre: 'Taladro',
+                estado: 'EN_PRESTAMO',
+                comentario: 'Con brocas'),
+          ],
+        ),
+      ),
+    );
+
+    expect(find.text('Comentario de CD-1: Talla M', findRichText: true), findsOneWidget);
+    expect(find.text('Comentario de TAL-1: Con brocas', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Comentario de CD-2', findRichText: true), findsNothing);
+  });
+
+  testWidgets('una boleta importada dice quién la importó, no quién la entregó',
+      (tester) async {
+    await _abrirDetalle(
+      tester,
+      _RepoFalso(
+        boleta: const DetalleBoleta(
+          id: 184,
+          folio: 'ENT-2026-0184',
+          solicitante: 'Juan Pérez Soto',
+          entregadoPor: 'Ana Lucía Torres',
+          importada: true,
+        ),
+      ),
+    );
+
+    expect(find.text('Importada por: Ana Lucía Torres', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Entregada por', findRichText: true), findsNothing);
+  });
+
   testWidgets('sin herramientas se oculta la tabla de préstamos', (tester) async {
     await _abrirDetalle(tester, _RepoFalso(boleta: _boleta(herramientas: const [])));
 

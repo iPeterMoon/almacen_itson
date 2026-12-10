@@ -89,7 +89,7 @@ class _Contenido extends StatelessWidget {
     final datos = [
       ('Solicitante', d.solicitante),
       ('Dependencia', d.dependencia),
-      ('Entregada por', d.entregadoPor),
+      (d.importada ? 'Importada por' : 'Entregada por', d.entregadoPor),
       ('Fecha y hora', d.entregadoEn == null ? null : formatearFechaHora(d.entregadoEn)),
       ('Unidad', d.unidad),
       ('Campus', d.campus),
@@ -113,6 +113,7 @@ class _Contenido extends StatelessWidget {
                 [m.codigo, m.concepto, m.almacen ?? '—', m.cantidadTexto],
             ],
           ),
+          _Comentarios([for (final m in d.materiales) (m.codigo, m.comentario)]),
         ],
         // Las herramientas prestadas solo aparecen si la boleta las tuvo.
         if (d.herramientas.isNotEmpty) ...[
@@ -140,6 +141,7 @@ class _Contenido extends StatelessWidget {
                   )
                 : null,
           ),
+          _Comentarios([for (final h in d.herramientas) (h.codigo, h.comentario)]),
         ],
         // Solo si la entrega requirió autorización. El servidor no guarda la hora de la
         // autorización (se pide fuera de la app, antes de entregar): se muestra la de la entrega.
@@ -191,6 +193,31 @@ class _DatosGenerales extends StatelessWidget {
         ],
       );
     });
+  }
+}
+
+/// Comentarios capturados al entregar, debajo de su tabla. Sin comentarios no ocupa espacio.
+class _Comentarios extends StatelessWidget {
+  const _Comentarios(this.renglones);
+
+  /// Código del renglón y su comentario.
+  final List<(String, String?)> renglones;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final (codigo, comentario) in renglones)
+        if (comentario != null && comentario.trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text.rich(TextSpan(children: [
+              TextSpan(
+                  text: 'Comentario de $codigo: ',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              TextSpan(text: comentario.trim()),
+            ])),
+          ),
+    ]);
   }
 }
 

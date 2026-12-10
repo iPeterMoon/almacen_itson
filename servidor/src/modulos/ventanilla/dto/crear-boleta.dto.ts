@@ -79,6 +79,12 @@ export class HerramientaSolicitadaDto {
     message: `El préstamo no puede ser de más de ${DIAS_PRESTAMO_MAX} días.`,
   })
   diasPrestamo: number;
+
+  @ApiPropertyOptional({ example: 'Se entrega con su juego de brocas.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(LARGO_COMENTARIO)
+  comentario?: string;
 }
 
 // Cuerpo para crear una boleta de un solo solicitante. Puede incluir materiales,

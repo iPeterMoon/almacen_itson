@@ -817,11 +817,15 @@ void main() {
 
         final resumen = await crearApi(ProductosFalso(), boletas: boletas)
             .registrarEntrega(
-              deJuan(activos: [ItemActivo(activo: activo, dias: 3)]),
+              deJuan(
+                activos: [
+                  ItemActivo(activo: activo, dias: 3, comentario: 'Con brocas'),
+                ],
+              ),
             );
 
         expect(boletas.cuerpoCreado!['herramientas'], [
-          {'activoId': 3, 'diasPrestamo': 3},
+          {'activoId': 3, 'diasPrestamo': 3, 'comentario': 'Con brocas'},
         ]);
         expect(resumen.herramientas.single.codigo, 'TAL-001');
         expect(resumen.herramientas.single.serie, 'SN-TAL-001');

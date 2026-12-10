@@ -273,6 +273,7 @@ export type Database = {
         Row: {
           activo_id: number
           boleta_id: number
+          comentario: string | null
           dias_prestamo: number
           id: number
           solicitante_con_vencido: boolean
@@ -280,6 +281,7 @@ export type Database = {
         Insert: {
           activo_id: number
           boleta_id: number
+          comentario?: string | null
           dias_prestamo: number
           id?: never
           solicitante_con_vencido?: boolean
@@ -287,6 +289,7 @@ export type Database = {
         Update: {
           activo_id?: number
           boleta_id?: number
+          comentario?: string | null
           dias_prestamo?: number
           id?: never
           solicitante_con_vencido?: boolean
@@ -1516,6 +1519,7 @@ export type Database = {
           entregado_por: string | null
           folio: string | null
           herramientas: Json | null
+          importada: boolean | null
           materiales: Json | null
           solicitante_nombre: string | null
           trabajador_id: number | null

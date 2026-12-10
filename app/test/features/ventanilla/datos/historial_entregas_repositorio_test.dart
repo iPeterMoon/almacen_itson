@@ -130,6 +130,7 @@ void main() {
       'campus': 'Náinari',
       'entregadoEn': '2026-10-17T16:35:00Z',
       'entregadoPor': 'Ana Lucía Torres',
+      'importada': true,
       'solicitante': {'nombre': 'Juan Pérez Soto', 'dependencia': 'Mantenimiento', 'unidad': 'Obregón'},
       'autorizoNombre': 'Carlos Mendoza Ruiz',
       'materiales': [
@@ -139,6 +140,7 @@ void main() {
           'almacen': 'Mantenimiento',
           'presentacion': 'L',
           'cantidad': 0.5,
+          'comentario': 'Color gris',
         },
         {'codigo': 'CD-1', 'concepto': 'Guantes', 'almacen': null, 'presentacion': null, 'cantidad': 3},
       ],
@@ -149,6 +151,7 @@ void main() {
           'modelo': 'DCF997D2',
           'numeroSerie': '2023351982',
           'estado': 'EN_PRESTAMO',
+          'comentario': 'Con brocas',
         },
       ],
     });
@@ -169,6 +172,10 @@ void main() {
     expect(d.materiales.last.almacen, isNull);
     expect(d.herramientas.single.numeroSerie, '2023351982');
     expect(d.herramientas.single.estado, 'EN_PRESTAMO');
+    expect(d.importada, isTrue);
+    expect(d.materiales.first.comentario, 'Color gris');
+    expect(d.materiales.last.comentario, isNull);
+    expect(d.herramientas.single.comentario, 'Con brocas');
   });
 
   test('detalle sin autorización ni herramientas', () async {
