@@ -277,10 +277,14 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
   // el servidor guarda el motivo y devuelve las alertas con la sugerencia.
   @override
   Future<ResumenEntrega> registrarEntrega(SolicitudEntrega solicitud) async {
-    // El servidor no guarda comentarios por herramienta; los de materiales sí.
     final herramientas = [
       for (final a in solicitud.activos)
-        {'activoId': _idDeActivo(a.activo), 'diasPrestamo': a.dias},
+        {
+          'activoId': _idDeActivo(a.activo),
+          'diasPrestamo': a.dias,
+          if (a.comentario != null && a.comentario!.isNotEmpty)
+            'comentario': a.comentario,
+        },
     ];
     final materiales = [
       for (final m in solicitud.materiales)

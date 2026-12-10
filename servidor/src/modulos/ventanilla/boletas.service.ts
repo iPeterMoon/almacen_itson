@@ -133,6 +133,7 @@ interface MaterialDeVista {
   almacen: string | null;
   presentacion: string | null;
   cantidad: number;
+  comentario: string | null;
 }
 
 interface HerramientaDeVista {
@@ -141,10 +142,11 @@ interface HerramientaDeVista {
   modelo: string;
   numero_serie: string;
   estado: string;
+  comentario: string | null;
 }
 
 const CAMPOS_VISTA_DETALLE =
-  'boleta_id, folio, campus_id, campus, entregado_en, entregado_por, solicitante_nombre, dependencia, unidad, autorizo_nombre, materiales, herramientas';
+  'boleta_id, folio, campus_id, campus, entregado_en, entregado_por, solicitante_nombre, dependencia, unidad, autorizo_nombre, materiales, herramientas, importada';
 
 const CAMPOS_DETALLE = `
   id, folio, campus_id, solicitante_nombre, trabajador_id, solicitante_unidad, zona_id,
@@ -304,6 +306,7 @@ export class BoletasService {
       p_herramientas: (dto.herramientas ?? []).map((herramienta) => ({
         activo_id: herramienta.activoId,
         dias_prestamo: herramienta.diasPrestamo,
+        ...(herramienta.comentario ? { comentario: herramienta.comentario } : {}),
       })),
       p_trabajador_id: dto.trabajadorId,
       p_solicitante_nombre: dto.solicitanteNombre,
@@ -577,6 +580,8 @@ export class BoletasService {
       campus: data.campus,
       entregadoEn: data.entregado_en,
       entregadoPor: data.entregado_por,
+      // En una boleta importada, entregadoPor es quien hizo la importación.
+      importada: data.importada ?? false,
       solicitante: {
         nombre: data.solicitante_nombre,
         dependencia: data.dependencia,
@@ -590,6 +595,7 @@ export class BoletasService {
         almacen: material.almacen,
         presentacion: material.presentacion,
         cantidad: Number(material.cantidad),
+        comentario: material.comentario ?? null,
       })),
       herramientas: herramientas.map((herramienta) => ({
         codigo: herramienta.codigo,
@@ -597,6 +603,7 @@ export class BoletasService {
         modelo: herramienta.modelo,
         numeroSerie: herramienta.numero_serie,
         estado: herramienta.estado,
+        comentario: herramienta.comentario ?? null,
       })),
     };
   }

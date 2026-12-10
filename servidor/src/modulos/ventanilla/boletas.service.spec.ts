@@ -151,6 +151,20 @@ describe('BoletasService', () => {
   });
 
   describe('crear', () => {
+    it('manda a la base el comentario de la herramienta', async () => {
+      const rpc = jest.fn().mockResolvedValue({ data: [BOLETA_CREADA], error: null });
+      const servicio = crearServicio({ rpc });
+
+      await servicio.crear('token', {
+        herramientas: [{ activoId: 8, diasPrestamo: 3, comentario: 'Con brocas' }],
+        trabajadorId: 15,
+      });
+
+      expect(rpc.mock.calls[0][1].p_herramientas).toEqual([
+        { activo_id: 8, dias_prestamo: 3, comentario: 'Con brocas' },
+      ]);
+    });
+
     it('envía los materiales y herramientas con los nombres de la función de la base', async () => {
       const rpc = jest.fn().mockResolvedValue({ data: [BOLETA_CREADA], error: null });
       const servicio = crearServicio({ rpc });
@@ -1748,8 +1762,10 @@ describe('BoletasService', () => {
           almacen: 'Almacén 1',
           presentacion: 'Medio litro',
           cantidad: 2,
+          comentario: 'Para los baños',
         },
       ],
+      importada: false,
       herramientas: [
         {
           codigo: 'ACT-104',
@@ -1757,6 +1773,7 @@ describe('BoletasService', () => {
           modelo: 'GBH 2-28',
           numero_serie: 'BSH-987654321',
           estado: 'EN_PRESTAMO',
+          comentario: 'Con brocas',
         },
       ],
     };
@@ -1785,8 +1802,10 @@ describe('BoletasService', () => {
             almacen: 'Almacén 1',
             presentacion: 'Medio litro',
             cantidad: 2,
+            comentario: 'Para los baños',
           },
         ],
+        importada: false,
         herramientas: [
           {
             codigo: 'ACT-104',
@@ -1794,9 +1813,18 @@ describe('BoletasService', () => {
             modelo: 'GBH 2-28',
             numeroSerie: 'BSH-987654321',
             estado: 'EN_PRESTAMO',
+            comentario: 'Con brocas',
           },
         ],
       });
+    });
+
+    it('indica si la boleta se importó', async () => {
+      const servicio = crearServicio({
+        from: clienteConVista({ ...FILA_VISTA, importada: true }).from,
+      });
+
+      expect((await servicio.detalle('token', 9)).importada).toBe(true);
     });
 
     it('boleta sin autorización: autorizoNombre null y sin herramientas', async () => {

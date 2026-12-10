@@ -1,6 +1,6 @@
 // Detalle de una boleta para el historial (HU11). Refleja GET /boletas/:id/detalle:
 // { id, folio, campusId, campus, entregadoEn, entregadoPor,
-//   solicitante: { nombre, dependencia, unidad }, autorizoNombre,
+//   importada (cada renglón trae además su comentario), solicitante: { nombre, dependencia, unidad }, autorizoNombre,
 //   materiales: [{ codigo, concepto, almacen, presentacion, cantidad }],
 //   herramientas: [{ codigo, nombre, modelo, numeroSerie, estado }] }
 import 'modelos.dart' show etiquetaDependencia, formatearCantidad;
@@ -15,6 +15,7 @@ class DetalleBoleta {
     this.campus,
     this.entregadoEn,
     this.entregadoPor,
+    this.importada = false,
     this.autorizoNombre,
     this.materiales = const [],
     this.herramientas = const [],
@@ -27,7 +28,8 @@ class DetalleBoleta {
   final String? unidad;
   final String? campus;
   final String? entregadoEn; // ISO 8601
-  final String? entregadoPor; // nombre del almacenista
+  final String? entregadoPor; // nombre del almacenista; si se importó, de quien la importó
+  final bool importada; // llegó de un Excel de entregas anteriores
   // Quién autorizó; null si la entrega no lo requirió. El sistema solo guarda el nombre.
   final String? autorizoNombre;
   final List<MaterialDeBoleta> materiales;
@@ -46,6 +48,7 @@ class DetalleBoleta {
       campus: json['campus'] as String?,
       entregadoEn: json['entregadoEn'] as String?,
       entregadoPor: json['entregadoPor'] as String?,
+      importada: json['importada'] as bool? ?? false,
       autorizoNombre: json['autorizoNombre'] as String?,
       materiales: [
         for (final m in (json['materiales'] as List?) ?? const [])
@@ -66,6 +69,7 @@ class MaterialDeBoleta {
     required this.cantidad,
     this.almacen,
     this.presentacion,
+    this.comentario,
   });
 
   final String codigo;
@@ -74,6 +78,7 @@ class MaterialDeBoleta {
   final String? almacen;
   final String? presentacion; // "L", "Caja", ...
   final double cantidad;
+  final String? comentario;
 
   /// "10 L", "0.5 L" o solo "3" si no hay presentación.
   String get cantidadTexto {
@@ -87,6 +92,7 @@ class MaterialDeBoleta {
         almacen: json['almacen'] as String?,
         presentacion: json['presentacion'] as String?,
         cantidad: (json['cantidad'] as num?)?.toDouble() ?? 0,
+        comentario: json['comentario'] as String?,
       );
 }
 
@@ -97,6 +103,7 @@ class HerramientaDeBoleta {
     required this.estado,
     this.modelo,
     this.numeroSerie,
+    this.comentario,
   });
 
   final String codigo;
@@ -104,6 +111,7 @@ class HerramientaDeBoleta {
   final String? modelo;
   final String? numeroSerie;
   final String estado; // estado ACTUAL del activo (DISPONIBLE, EN_PRESTAMO, ...)
+  final String? comentario;
 
   factory HerramientaDeBoleta.fromJson(Map<String, dynamic> json) => HerramientaDeBoleta(
         codigo: json['codigo'] as String? ?? '',
@@ -111,5 +119,6 @@ class HerramientaDeBoleta {
         modelo: json['modelo'] as String?,
         numeroSerie: json['numeroSerie'] as String?,
         estado: json['estado'] as String? ?? '',
+        comentario: json['comentario'] as String?,
       );
 }
