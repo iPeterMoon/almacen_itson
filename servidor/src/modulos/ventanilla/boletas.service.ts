@@ -172,6 +172,14 @@ const CAMPOS_PRESTAMO_BOLETA =
 // un tope para no construir un archivo desmedido. Exporta una fila por material
 // (o una fila con material vacío si la boleta no tiene materiales).
 export const LIMITE_EXPORTACION_BOLETAS = 1000;
+
+// Nombre legible de la dependencia en el Excel. Lo que no está aquí (por ejemplo, la
+// unidad de quien no tiene registro) se exporta igual.
+const ETIQUETAS_DEPENDENCIA: Record<string, string> = {
+  SERVICIOS_GENERALES: 'Servicios Generales',
+  MANTENIMIENTO: 'Mantenimiento',
+};
+
 export const CABECERAS_EXPORTACION_HISTORIAL = [
   'folio',
   'fecha',
@@ -447,13 +455,16 @@ export class BoletasService {
     for (const fila of filas) {
       const materiales = materialesPorBoleta.get(Number(fila.boleta_id)) ?? [];
       const fecha = fechaHoraHermosillo(fila.entregado_en);
+      const dependencia = fila.dependencia
+        ? (ETIQUETAS_DEPENDENCIA[fila.dependencia] ?? fila.dependencia)
+        : '';
       const supervisor = fila.autorizo_nombre ?? '';
       if (materiales.length === 0) {
         renglones.push([
           fila.folio,
           fecha,
           fila.solicitante_nombre,
-          fila.dependencia ?? '',
+          dependencia,
           supervisor,
           '',
           '',
@@ -466,7 +477,7 @@ export class BoletasService {
           fila.folio,
           fecha,
           fila.solicitante_nombre,
-          fila.dependencia ?? '',
+          dependencia,
           supervisor,
           material.codigo,
           this.cantidadConUnidad(material),

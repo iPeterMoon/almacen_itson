@@ -13,6 +13,15 @@ String formatearCantidad(double c) =>
 // (0.1 + 0.2 = 0.30000000000000004) que el servidor rechazaría con un 400.
 double redondearCantidad(double c) => (c * 1000).roundToDouble() / 1000;
 
+const _etiquetasDependencia = {
+  'SERVICIOS_GENERALES': 'Servicios Generales',
+  'MANTENIMIENTO': 'Mantenimiento',
+};
+
+/// Nombre legible de la dependencia que manda la API. Lo que no es un valor del
+/// catálogo (por ejemplo, la unidad de quien no tiene registro) se deja igual.
+String? etiquetaDependencia(String? valor) => _etiquetasDependencia[valor] ?? valor;
+
 class Solicitante {
   const Solicitante({
     required this.id,

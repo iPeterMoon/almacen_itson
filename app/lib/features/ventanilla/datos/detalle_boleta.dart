@@ -3,7 +3,7 @@
 //   solicitante: { nombre, dependencia, unidad }, autorizoNombre,
 //   materiales: [{ codigo, concepto, almacen, presentacion, cantidad }],
 //   herramientas: [{ codigo, nombre, modelo, numeroSerie, estado }] }
-import 'modelos.dart' show formatearCantidad;
+import 'modelos.dart' show etiquetaDependencia, formatearCantidad;
 
 class DetalleBoleta {
   const DetalleBoleta({
@@ -41,7 +41,7 @@ class DetalleBoleta {
       id: (json['id'] as num).toInt(),
       folio: json['folio'] as String,
       solicitante: solicitante['nombre'] as String? ?? '',
-      dependencia: solicitante['dependencia'] as String?,
+      dependencia: etiquetaDependencia(solicitante['dependencia'] as String?),
       unidad: solicitante['unidad'] as String?,
       campus: json['campus'] as String?,
       entregadoEn: json['entregadoEn'] as String?,
