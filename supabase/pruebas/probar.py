@@ -1282,6 +1282,9 @@ caso("HU10 E5", "Centro sí encuentra el mismo préstamo por código y por solic
 caso("HU8", "Taladro para probar el comentario", CEN,
      activo('ACT-204', 'Taladro de banco', 'DP-10', 'DP-10-1'), contiene="DISPONIBLE")
 ACT204 = admin("select id from activos where codigo='ACT-204'")
+caso("HU8", "Comentario de herramienta de 256 caracteres: lo rechaza el CHECK de 255", CEN,
+     f"select estado from crear_boleta(p_herramientas=>'[{{\"activo_id\":{ACT204},\"dias_prestamo\":2,\"comentario\":\"{'a' * 256}\"}}]', "
+     f"p_trabajador_id=>{MARIA}, {FIRMAS})", espera="boletas_herramientas_comentario_ck")
 caso("HU8", "La entrega guarda el comentario del material y el de la herramienta", CEN,
      f"select estado from crear_boleta(p_materiales=>'[{{\"producto_id\":{P3},\"cantidad\":1,\"comentario\":\"Talla M\"}}]', "
      f"p_herramientas=>'[{{\"activo_id\":{ACT204},\"dias_prestamo\":2,\"comentario\":\"  Con brocas  \"}}]', "

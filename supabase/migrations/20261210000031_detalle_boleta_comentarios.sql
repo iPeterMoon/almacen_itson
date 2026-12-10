@@ -11,6 +11,9 @@
 -- =====================================================================
 
 alter table public.boletas_herramientas add column if not exists comentario text;
+alter table public.boletas_herramientas
+  add constraint boletas_herramientas_comentario_ck
+  check (comentario is null or char_length(btrim(comentario)) <= 255);
 comment on column public.boletas_herramientas.comentario is
   'Comentario opcional capturado al revisar la entrega.';
 
