@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- La app solo funciona contra la API. Los manifiestos de debug y profile ya lo
+         traen; sin esta línea la APK de release no puede abrir conexiones. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="almacen_itson"
+        android:label="Almacenes ITSON"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
