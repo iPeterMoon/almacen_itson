@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:almacen_itson/app.dart';
 import 'package:almacen_itson/arranque.dart';
 import 'package:almacen_itson/core/errores/error_negocio.dart';
 import 'package:almacen_itson/core/tema/tema.dart';
@@ -14,6 +15,7 @@ import 'package:almacen_itson/features/prestamos/presentacion/widgets/prestamo_d
 import 'package:almacen_itson/features/prestamos/presentacion/widgets/reportar_robo_extravio_dialogo.dart';
 import 'package:almacen_itson/features/ventanilla/presentacion/entrega_controlador.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -62,6 +64,9 @@ Future<ProviderContainer> _abrir(
     UncontrolledProviderScope(
       container: c,
       child: MaterialApp(
+        locale: idiomaApp,
+        supportedLocales: const [idiomaApp],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
           body: Builder(
             builder: (context) => Center(
@@ -256,11 +261,27 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('fechaIncidente')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('18'));
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('ACEPTAR'));
     await tester.pumpAndSettle();
 
     expect(_control(c).state.fecha, DateTime(2026, 10, 18));
     expect(find.text('18/10/2026'), findsOneWidget);
+  });
+
+  testWidgets('el calendario y el reloj están en español', (tester) async {
+    await _abrir(tester, PrestamosRepoFalso());
+
+    await tester.tap(find.byKey(const ValueKey('fechaIncidente')));
+    await tester.pumpAndSettle();
+    expect(find.text('octubre de 2026'), findsOneWidget);
+    await tester.tap(find.text('Cancelar').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('horaIncidente')));
+    await tester.pumpAndSettle();
+    // El reloj de 12 horas, como se muestran las horas en la app.
+    expect(find.text('a.m.'), findsOneWidget);
+    expect(find.text('p.m.'), findsOneWidget);
   });
 
   testWidgets('no permite una fecha futura ni anterior al préstamo', (

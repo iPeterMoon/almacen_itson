@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -335,6 +336,14 @@ class _Formulario extends ConsumerWidget {
           ? TimeOfDay.fromDateTime(aHoraDeHermosillo(ref.read(relojProvider)()))
           : TimeOfDay(hour: e.hora!, minute: e.minuto ?? 0),
       helpText: 'Hora del incidente',
+      // El español de México usa reloj de 24 horas; la app muestra las horas con
+      // a.m./p.m., así que el reloj se abre igual que ellas.
+      builder: (context, reloj) => Localizations.override(
+        context: context,
+        locale: const Locale('es', 'US'),
+        delegates: GlobalMaterialLocalizations.delegates,
+        child: reloj,
+      ),
     );
     if (hora != null) c.setHora(hora.hour, hora.minute);
   }

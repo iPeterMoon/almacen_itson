@@ -123,6 +123,15 @@ void main() {
       expect(find.byTooltip('Cerrar sesión'), findsOneWidget);
     });
 
+    testWidgets('los textos de Flutter están en español', (tester) async {
+      await tester.pumpWidget(_app(RepositorioSesionFalso()));
+      await tester.pumpAndSettle();
+
+      final textos = MaterialLocalizations.of(tester.element(find.byType(LoginPage)));
+      expect(textos.formatMonthYear(DateTime(2026, 12)), 'diciembre de 2026');
+      expect(textos.cancelButtonLabel, 'Cancelar');
+    });
+
     testWidgets('permite cerrar sesión y regresa al login', (tester) async {
       final repositorio = RepositorioSesionFalso(
         sesion: crearSesion(expiraEn: const Duration(hours: 1)),

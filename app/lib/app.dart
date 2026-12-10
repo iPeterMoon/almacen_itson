@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -45,6 +46,9 @@ final proveedorRouter = Provider<GoRouter>((ref) {
   return router;
 });
 
+/// La app siempre está en español de México, sin importar el idioma del dispositivo.
+const idiomaApp = Locale('es', 'MX');
+
 class App extends ConsumerWidget {
   const App({super.key});
 
@@ -53,6 +57,9 @@ class App extends ConsumerWidget {
     return MaterialApp.router(
       title: 'Almacenes ITSON',
       theme: Tema.claro(),
+      locale: idiomaApp,
+      supportedLocales: const [idiomaApp],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: ref.watch(proveedorRouter),
       debugShowCheckedModeBanner: false,
     );
