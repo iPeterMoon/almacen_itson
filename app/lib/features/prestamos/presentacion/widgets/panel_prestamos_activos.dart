@@ -111,7 +111,9 @@ class _PanelPrestamosActivosState extends ConsumerState<PanelPrestamosActivos> {
         ),
         const SizedBox(height: 16),
         TarjetaSeccion(
-          titulo: 'Préstamos activos',
+          // Sin buscar, los por vencer y vencidos van en "Equipo no devuelto"; al buscar
+          // la tabla muestra todos los activos (ver PanelPrestamosControlador).
+          titulo: buscando ? 'Préstamos activos' : 'Préstamos vigentes',
           child: switch (panel) {
             AsyncData(:final value) => _Tabla(
               pagina: value,
@@ -186,7 +188,7 @@ class _Tabla extends ConsumerWidget {
       return _Vacio(
         buscando
             ? 'No hay préstamos activos que coincidan con la búsqueda.'
-            : 'No hay préstamos activos.',
+            : 'No hay préstamos vigentes.',
       );
     }
     return Column(

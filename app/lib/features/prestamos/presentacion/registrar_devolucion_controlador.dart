@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errores/error_negocio.dart';
+import '../../alertas/presentacion/notificaciones_controlador.dart';
 import '../../ventanilla/presentacion/entrega_controlador.dart'
     show relojProvider;
 import '../datos/devolucion.dart';
@@ -213,7 +214,9 @@ class RegistrarDevolucionControlador extends Notifier<RegistroDevolucion> {
       ..invalidate(panelPrestamosProvider)
       ..invalidate(equipoNoDevueltoProvider)
       ..invalidate(historialPrestamosProvider)
-      ..invalidate(proveedorPrestamoDetalle(prestamoId));
+      ..invalidate(proveedorPrestamoDetalle(prestamoId))
+      // La campana deja de contar el aviso de vencido de este préstamo.
+      ..invalidate(notificacionesProvider);
   }
 }
 
