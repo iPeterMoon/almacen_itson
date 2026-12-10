@@ -103,6 +103,53 @@ const BOLETA_DETALLE = {
 };
 
 describe('BoletasService', () => {
+  describe('validar', () => {
+    it('manda a validar_boleta los mismos renglones que crear, sin firmas', async () => {
+      const rpc = jest.fn().mockResolvedValue({ data: null, error: null });
+      const servicio = crearServicio({ rpc });
+
+      await servicio.validar('token', {
+        materiales: [{ productoId: 12, cantidad: 2, motivoExcepcion: 'Urgencia' }],
+        herramientas: [{ activoId: 8, diasPrestamo: 3 }],
+        trabajadorId: 15,
+        zonaId: 3,
+      });
+
+      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(rpc).toHaveBeenCalledWith('validar_boleta', {
+        p_materiales: [
+          { producto_id: 12, cantidad: 2, presentacion_id: null, motivo_excepcion: 'Urgencia' },
+        ],
+        p_herramientas: [{ activo_id: 8, dias_prestamo: 3 }],
+        p_trabajador_id: 15,
+        p_solicitante_nombre: undefined,
+        p_solicitante_unidad: undefined,
+        p_zona_id: 3,
+        p_campus_id: undefined,
+      });
+    });
+
+    it('traduce el rechazo de la base', async () => {
+      const rpc = jest.fn().mockResolvedValue({
+        data: null,
+        error: { message: 'ACTIVO_PRESTADO: ACT-104 está prestado a Juan.' },
+      });
+      const servicio = crearServicio({ rpc });
+
+      await expect(
+        servicio.validar('token', { herramientas: [{ activoId: 8, diasPrestamo: 3 }] }),
+      ).rejects.toMatchObject({ codigo: 'ACTIVO_PRESTADO' });
+    });
+
+    it('una boleta vacía responde 400 sin llamar a la base', async () => {
+      const rpc = jest.fn();
+      const servicio = crearServicio({ rpc });
+
+      await expect(servicio.validar('token', {})).rejects.toMatchObject({ codigo: 'BOLETA_VACIA' });
+      expect(rpc).not.toHaveBeenCalled();
+    });
+  });
+
   describe('crear', () => {
     it('envía los materiales y herramientas con los nombres de la función de la base', async () => {
       const rpc = jest.fn().mockResolvedValue({ data: [BOLETA_CREADA], error: null });

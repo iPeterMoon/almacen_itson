@@ -14,6 +14,7 @@ class BoletasFalso implements BoletasRepositorio {
     ),
     this.creada = const BoletaCreada(boletaId: 7, folio: 'BOL-2026-000007', estado: 'ENTREGADA'),
     this.entregadoEn = '2026-10-17T15:57:00Z',
+    this.errorAlValidar,
     this.errorAlCrear,
     this.errorAlLeerFecha,
   });
@@ -21,11 +22,13 @@ class BoletasFalso implements BoletasRepositorio {
   ValidacionMaterial validacion;
   BoletaCreada creada;
   String? entregadoEn;
+  ErrorNegocio? errorAlValidar;
   ErrorNegocio? errorAlCrear;
   Object? errorAlLeerFecha;
 
   final validaciones = <({int productoId, double cantidad, int? trabajadorId, int? zonaId})>[];
   final firmas = <TipoFirma>[];
+  Map<String, dynamic>? cuerpoValidado;
   Map<String, dynamic>? cuerpoCreado;
 
   @override
@@ -44,6 +47,12 @@ class BoletasFalso implements BoletasRepositorio {
   Future<String> subirFirma(Uint8List png, TipoFirma tipo) async {
     firmas.add(tipo);
     return tipo == TipoFirma.recibe ? '2/firma-recibe.png' : '2/firma-entrega.png';
+  }
+
+  @override
+  Future<void> validar(Map<String, dynamic> cuerpo) async {
+    cuerpoValidado = cuerpo;
+    if (errorAlValidar != null) throw errorAlValidar!;
   }
 
   @override

@@ -309,6 +309,10 @@ caso("HU6 E8", "Validación muestra periodicidad no cumplida (faltan 5 días)", 
      f"from validar_material({P1}, 1, p_trabajador_id=>{JUAN})", contiene="true|5|true")
 caso("HU6 E8", "Sin motivo no se puede entregar antes de tiempo", CEN,
      boleta(m1, f", p_trabajador_id=>{JUAN}, {FIRMAS}"), espera="MOTIVO_EXCEPCION_REQUERIDO")
+caso("HU6 Val", "La validación de la boleta también exige el motivo", CEN,
+     f"select validar_boleta(p_materiales=>'{m1}', p_trabajador_id=>{JUAN})", espera="MOTIVO_EXCEPCION_REQUERIDO")
+caso("HU6 Val", "Con motivo la boleta es válida", CEN,
+     f"select 'VALIDA' from validar_boleta(p_materiales=>'{m1_motivo}', p_trabajador_id=>{JUAN})", contiene="VALIDA")
 caso("HU6 E8", "Con motivo se entrega de inmediato y devuelve la alerta", CEN,
      f"select estado||'|'||folio||'|'||coalesce(alertas->0->>'excede_periodicidad','') "
      f"from crear_boleta(p_materiales=>'{m1_motivo}', p_trabajador_id=>{JUAN}, {FIRMAS})",
@@ -446,6 +450,47 @@ caso("HU8 Val", "De baja: devuelve su estado, sin custodio", CEN,
 caso("HU8", "Solo personal registrado recibe herramientas", CEN,
      f"select * from crear_boleta(p_herramientas=>'[{{\"activo_id\":{ACT200},\"dias_prestamo\":1}}]', "
      f"p_solicitante_nombre=>'X', p_solicitante_unidad=>'Y', {FIRMAS})", espera="HERRAMIENTA_SIN_SOLICITANTE")
+
+# validar_boleta (AI-122): mismas reglas que crear_boleta, sin guardar nada.
+def validar_boleta(materiales='[]', herramientas='[]', quien=f"p_trabajador_id=>{MARIA}"):
+    return (f"select 'VALIDA' from validar_boleta(p_materiales=>'{materiales}', "
+            f"p_herramientas=>'{herramientas}', {quien})")
+def herramienta(activo_id, dias=1):
+    return f'[{{"activo_id":{activo_id},"dias_prestamo":{dias}}}]'
+GUANTES = f'[{{"producto_id":{P3},"cantidad":2}}]'
+SIN_REGISTRO = "p_solicitante_nombre=>'X', p_solicitante_unidad=>'Y'"
+CUENTAS = ("select (select count(*) from boletas)||'|'||(select count(*) from prestamos)||'|'||"
+           "(select count(*) from movimientos_inventario)||'|'||(select sum(ultimo) from folios_consecutivos)")
+antes = admin(CUENTAS)
+caso("HU6 Val", "Boleta válida con material y herramienta", CEN,
+     validar_boleta(GUANTES, herramienta(ACT200)), contiene="VALIDA")
+caso("HU6 Val", "Boleta válida de alguien sin registro", CEN,
+     validar_boleta(GUANTES, quien=SIN_REGISTRO), contiene="VALIDA")
+caso("HU6 Val", "Boleta vacía", CEN, validar_boleta(), espera="BOLETA_VACIA")
+caso("HU6 Val", "Solicitante inexistente", CEN,
+     validar_boleta(GUANTES, quien="p_trabajador_id=>0"), espera="SOLICITANTE_NO_EXISTE")
+caso("HU6 Val", "Sin registro y sin unidad", CEN,
+     validar_boleta(GUANTES, quien="p_solicitante_nombre=>'X'"), espera="SOLICITANTE_REQUERIDO")
+caso("HU6 Val", "Herramienta a alguien sin registro", CEN,
+     validar_boleta(herramientas=herramienta(ACT200), quien=SIN_REGISTRO), espera="HERRAMIENTA_SIN_SOLICITANTE")
+caso("HU6 Val", "Producto inexistente", CEN,
+     validar_boleta('[{"producto_id":0,"cantidad":1}]'), espera="PRODUCTO_NO_REGISTRADO")
+caso("HU6 Val", "Cantidad decimal", CEN,
+     validar_boleta(f'[{{"producto_id":{P3},"cantidad":1.5}}]'), espera="CANTIDAD_ENTERA_REQUERIDA")
+caso("HU6 Val", "Existencia insuficiente", CEN,
+     validar_boleta(f'[{{"producto_id":{P3},"cantidad":9999}}]'), espera="STOCK_INSUFICIENTE")
+caso("HU6 Val", "Herramienta de otro campus", CEN,
+     validar_boleta(herramientas=herramienta(admin("select id from activos where codigo='ACT-N01'"))),
+     espera="ACTIVO_NO_ENCONTRADO")
+caso("HU6 Val", "Herramienta prestada", CEN,
+     validar_boleta(herramientas=herramienta(ACT104)), espera="ACTIVO_PRESTADO")
+caso("HU6 Val", "Herramienta de baja", CEN,
+     validar_boleta(herramientas=herramienta(ACT300)), espera="ACTIVO_NO_DISPONIBLE")
+caso("HU6 Val", "Cero días de préstamo", CEN,
+     validar_boleta(herramientas=herramienta(ACT200, 0)), espera="DIAS_INVALIDOS")
+caso("Seg", "Sin sesión no se puede validar una boleta", "anon",
+     validar_boleta(GUANTES, quien=SIN_REGISTRO), espera="permission denied")
+caso("HU6 Val", "Validar no guarda boletas, préstamos, movimientos ni folios", None, CUENTAS, contiene=antes)
 
 # El préstamo de Juan vence: se prestó hace 5 días por 3
 admin(f"update prestamos set prestado_en = now() - interval '5 days', fecha_prevista = now() - interval '2 days' "

@@ -59,12 +59,7 @@ export class ConfirmacionService {
     try {
       creada = await this.boletas.crear(token, dto);
     } catch (error) {
-      throw await this.completarStockInsuficiente(token, error, {
-        lineas: dto.materiales ?? [],
-        trabajadorId: dto.trabajadorId,
-        zonaId: dto.zonaId,
-        campusId: dto.campusId,
-      });
+      throw await this.completarStockInsuficiente(token, error, this.contextoDe(dto));
     }
 
     // Los activos prestados ya no están DISPONIBLE: se descarta la búsqueda guardada
@@ -76,6 +71,27 @@ export class ConfirmacionService {
 
     const resumen = await this.resumenSinFallar(token, creada.boletaId);
     return { ...creada, resumen };
+  }
+
+  // Revisa la boleta sin guardarla. Un rechazo responde igual que al crearla, incluido el
+  // detalle de STOCK_INSUFICIENTE para ofrecer el ajuste (AI-122).
+  async validarBoleta(usuario: UsuarioDeBoleta, dto: CrearBoletaDto): Promise<{ valida: true }> {
+    const { token } = usuario;
+    try {
+      await this.boletas.validar(token, dto);
+    } catch (error) {
+      throw await this.completarStockInsuficiente(token, error, this.contextoDe(dto));
+    }
+    return { valida: true };
+  }
+
+  private contextoDe(dto: CrearBoletaDto): ContextoDeLineas {
+    return {
+      lineas: dto.materiales ?? [],
+      trabajadorId: dto.trabajadorId,
+      zonaId: dto.zonaId,
+      campusId: dto.campusId,
+    };
   }
 
   // Resumen de una boleta ya entregada. Se expone también por separado para poder

@@ -326,6 +326,7 @@ describe('Ventanilla HU 6 (integración API → servicios)', () => {
       ['get', '/api/v1/boletas'],
       ['post', '/api/v1/boletas'],
       ['post', '/api/v1/boletas/validar-material'],
+      ['post', '/api/v1/boletas/validar'],
     ] as const)('%s %s responde 401 sin token y no toca la base', async (metodo, ruta) => {
       const res = await http()[metodo](ruta).expect(401);
 
@@ -425,6 +426,21 @@ describe('Ventanilla HU 6 (integración API → servicios)', () => {
   // -------------------------------------------------------------------------
   // Paso 2: materiales (validación previa, E5, E6, E7, E9)
   // -------------------------------------------------------------------------
+
+  describe('POST /boletas/validar', () => {
+    it('responde 200 sin crear la boleta', async () => {
+      base.funcion('validar_boleta', () => ok(null));
+
+      const res = await http()
+        .post('/api/v1/boletas/validar')
+        .set(como('almacenista'))
+        .send({ materiales: [{ productoId: 12, cantidad: 2 }], trabajadorId: 15 })
+        .expect(200);
+
+      expect(res.body).toEqual({ valida: true });
+      expect(base.rpc).toHaveBeenCalledTimes(1);
+    });
+  });
 
   describe('POST /boletas/validar-material', () => {
     it('manda la RPC en snake_case y devuelve la validación en camelCase', async () => {

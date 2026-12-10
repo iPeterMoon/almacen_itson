@@ -26,7 +26,7 @@ const minimoCaracteresBusqueda = 2;
 // - listarSupervisores: GET /usuarios/supervisores (solo sugerencias para "Autorizó").
 // - buscarActivos: GET /activos?soloVigentes=true.
 // - validarMaterial: POST /boletas/validar-material.
-// - registrarEntrega: POST /boletas/firmas, POST /boletas y GET /boletas/:id.
+// - registrarEntrega: POST /boletas/validar, POST /boletas/firmas, POST /boletas y GET /boletas/:id.
 class VentanillaRepositorioApi implements VentanillaRepositorio {
   VentanillaRepositorioApi(
     this._productos, {
@@ -264,11 +264,13 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
     return null;
   }
 
-  // Registra la boleta en el servidor en tres pasos:
-  // 1. Sube las dos firmas (POST /boletas/firmas) y obtiene sus rutas.
-  // 2. Crea la boleta (POST /boletas). La base valida stock, descuenta
+  // Registra la boleta en el servidor en cuatro pasos:
+  // 1. Valida la boleta (POST /boletas/validar): si se rechaza, no se suben firmas
+  //    que quedarían sueltas en el almacenamiento.
+  // 2. Sube las dos firmas (POST /boletas/firmas) y obtiene sus rutas.
+  // 3. Crea la boleta (POST /boletas). La base valida stock, descuenta
   //    existencias y genera el folio en una sola transacción.
-  // 3. Lee la fecha de entrega (GET /boletas/:id) para el resumen. Para entonces
+  // 4. Lee la fecha de entrega (GET /boletas/:id) para el resumen. Para entonces
   //    la boleta ya existe: si esta lectura falla se usa la hora del dispositivo,
   //    porque mostrar un error haría que se volviera a confirmar y se duplicara.
   // Si algún material excede periodicidad o límite, la boleta se entrega igual:
@@ -292,11 +294,6 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
         },
     ];
 
-    final rutas = await Future.wait([
-      _boletas.subirFirma(solicitud.firmaRecibe, TipoFirma.recibe),
-      _boletas.subirFirma(solicitud.firmaEntrega, TipoFirma.entrega),
-    ]);
-
     // Registrado: la base toma nombre y zona del trabajador. Sin registro: nombre
     // y unidad capturados.
     final trabajadorId = _idDeTrabajador(solicitud.solicitante);
@@ -305,7 +302,7 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
     final unidad =
         solicitud.solicitante?.dependencia ?? solicitud.unidadSinRegistro ?? '';
     final numero = solicitud.numeroSolicitud?.trim();
-    final boleta = await _boletas.crear({
+    final cuerpo = {
       'materiales': materiales,
       if (herramientas.isNotEmpty) 'herramientas': herramientas,
       if (trabajadorId != null) ...{
@@ -319,6 +316,15 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
       if (solicitud.autorizoNombre != null &&
           solicitud.autorizoNombre!.isNotEmpty)
         'autorizoNombre': solicitud.autorizoNombre,
+    };
+
+    await _boletas.validar(cuerpo);
+    final rutas = await Future.wait([
+      _boletas.subirFirma(solicitud.firmaRecibe, TipoFirma.recibe),
+      _boletas.subirFirma(solicitud.firmaEntrega, TipoFirma.entrega),
+    ]);
+    final boleta = await _boletas.crear({
+      ...cuerpo,
       'firmaRecibe': rutas[0],
       'firmaEntrega': rutas[1],
     });

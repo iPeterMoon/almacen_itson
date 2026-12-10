@@ -134,6 +134,14 @@ class BoletasRepositorio {
     });
   }
 
+  // Revisa la boleta completa sin crearla; lanza el mismo error que [crear] si el
+  // servidor la rechazaría. [cuerpo] es el de [crear], sin las firmas.
+  Future<void> validar(Map<String, dynamic> cuerpo) {
+    return _llamar(() async {
+      await _dio.post<Map<String, dynamic>>('/boletas/validar', data: cuerpo);
+    });
+  }
+
   // Manda la firma en base64 y devuelve la ruta que se pasa al crear la boleta.
   // La app no sube archivos a ningún almacén por su cuenta: lo hace el servidor.
   Future<String> subirFirma(Uint8List png, TipoFirma tipo) {

@@ -910,6 +910,46 @@ void main() {
       },
     );
 
+    test('si la boleta no es válida no sube las firmas ni la crea', () async {
+      final boletas = BoletasFalso(
+        errorAlValidar: const ErrorNegocio(
+          'ACTIVO_PRESTADO',
+          'ACT-104 está prestado.',
+        ),
+      );
+
+      await expectLater(
+        crearApi(
+          ProductosFalso(),
+          boletas: boletas,
+        ).registrarEntrega(solicitud()),
+        throwsA(
+          isA<ErrorNegocio>().having(
+            (e) => e.codigo,
+            'codigo',
+            'ACTIVO_PRESTADO',
+          ),
+        ),
+      );
+      expect(boletas.firmas, isEmpty);
+      expect(boletas.cuerpoCreado, isNull);
+    });
+
+    test('valida lo mismo que crea, sin las firmas', () async {
+      final boletas = BoletasFalso();
+
+      await crearApi(
+        ProductosFalso(),
+        boletas: boletas,
+      ).registrarEntrega(solicitud());
+
+      expect(boletas.cuerpoCreado, {
+        ...boletas.cuerpoValidado!,
+        'firmaRecibe': '2/firma-recibe.png',
+        'firmaEntrega': '2/firma-entrega.png',
+      });
+    });
+
     test('los errores del servidor salen tal cual', () async {
       final boletas = BoletasFalso(
         errorAlCrear: const ErrorNegocio(

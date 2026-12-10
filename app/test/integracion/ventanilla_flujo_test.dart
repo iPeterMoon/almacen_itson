@@ -130,6 +130,7 @@ ServidorApiFalso _servidorBase() {
         'limite': 8,
       }));
   s.en('POST /boletas/validar-material', (_) => RespuestaApi.ok(_validacion()));
+  s.en('POST /boletas/validar', (_) => const RespuestaApi.ok({'valida': true}));
   s.en('POST /boletas/firmas', (p) {
     final tipo = (p.cuerpo['tipo'] as String).toLowerCase();
     return RespuestaApi.creado({'ruta': '2/firma-$tipo.png'});
@@ -388,7 +389,7 @@ void main() {
       (tester) async {
     var intentos = 0;
     final servidor = _servidorBase()
-      ..en('POST /boletas', (p) {
+      ..en('POST /boletas/validar', (p) {
         intentos++;
         if (intentos == 1) {
           // Mismo cuerpo que arma ConfirmacionService en el servidor.
@@ -408,8 +409,7 @@ void main() {
             },
           );
         }
-        return const RespuestaApi.creado(
-            {'boletaId': 7, 'folio': 'BOL-2026-000007', 'estado': 'ENTREGADA', 'alertas': [], 'resumen': null});
+        return const RespuestaApi.ok({'valida': true});
       });
     await _abrirApp(tester, servidor);
     await _elegirSolicitanteRegistrado(tester);
@@ -418,6 +418,8 @@ void main() {
     await _revisarFirmarYConfirmar(tester);
 
     expect(find.text('Existencia insuficiente'), findsOneWidget);
+    // La boleta rechazada no deja firmas en el servidor.
+    expect(servidor.a('POST /boletas/firmas'), isEmpty);
     expect(find.textContaining('el campus solo tiene 4 Litro'), findsOneWidget);
     await _tocar(tester, _boton('Ajustar a 4'));
 
