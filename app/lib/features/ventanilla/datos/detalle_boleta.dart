@@ -1,8 +1,8 @@
 // Detalle de una boleta para el historial (HU11). Refleja GET /boletas/:id/detalle:
 // { id, folio, campusId, campus, entregadoEn, entregadoPor,
-//   importada, solicitante: { nombre, dependencia, unidad }, autorizoNombre,
-//   materiales: [{ codigo, concepto, almacen, presentacion, cantidad, comentario }],
-//   herramientas: [{ codigo, nombre, modelo, numeroSerie, estado, comentario }] }
+//   importada (cada renglón trae además su comentario), solicitante: { nombre, dependencia, unidad }, autorizoNombre,
+//   materiales: [{ codigo, concepto, almacen, presentacion, cantidad }],
+//   herramientas: [{ codigo, nombre, modelo, numeroSerie, estado }] }
 import 'modelos.dart' show formatearCantidad;
 
 class DetalleBoleta {

@@ -128,9 +128,9 @@ void main() {
       'folio': 'ENT-2026-0184',
       'campusId': 1,
       'campus': 'Náinari',
+      'importada': true,
       'entregadoEn': '2026-10-17T16:35:00Z',
       'entregadoPor': 'Ana Lucía Torres',
-      'importada': true,
       'solicitante': {'nombre': 'Juan Pérez Soto', 'dependencia': 'Mantenimiento', 'unidad': 'Obregón'},
       'autorizoNombre': 'Carlos Mendoza Ruiz',
       'materiales': [
