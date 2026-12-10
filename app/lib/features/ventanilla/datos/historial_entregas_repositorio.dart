@@ -35,7 +35,7 @@ class EntregaHistorial {
         id: (json['id'] as num).toInt(),
         folio: json['folio'] as String,
         solicitante: json['solicitanteNombre'] as String? ?? '',
-        dependencia: json['dependencia'] as String?,
+        dependencia: etiquetaDependencia(json['dependencia'] as String?),
         entregadoEn: json['entregadoEn'] as String?,
         supervisor: json['autorizoNombre'] as String?,
       );

@@ -31,7 +31,7 @@ void main() {
           'id': 191,
           'folio': 'ENT-2026-0191',
           'solicitanteNombre': 'Marisol Duarte Cota',
-          'dependencia': 'Servicios Generales',
+          'dependencia': 'SERVICIOS_GENERALES',
           'entregadoEn': '2026-10-20T15:35:00Z',
           'autorizoNombre': 'Carlos Mendoza Ruiz',
         },
@@ -58,6 +58,8 @@ void main() {
     expect(pagina.totalPaginas, 15);
     expect(pagina.items.first.folio, 'ENT-2026-0191');
     expect(pagina.items.first.supervisor, 'Carlos Mendoza Ruiz');
+    // La API manda el valor interno; en pantalla se lee el nombre.
+    expect(pagina.items.first.dependencia, 'Servicios Generales');
     expect(pagina.items.last.dependencia, isNull);
     expect(pagina.items.last.supervisor, isNull);
   });
@@ -130,7 +132,7 @@ void main() {
       'campus': 'Náinari',
       'entregadoEn': '2026-10-17T16:35:00Z',
       'entregadoPor': 'Ana Lucía Torres',
-      'solicitante': {'nombre': 'Juan Pérez Soto', 'dependencia': 'Mantenimiento', 'unidad': 'Obregón'},
+      'solicitante': {'nombre': 'Juan Pérez Soto', 'dependencia': 'MANTENIMIENTO', 'unidad': 'Obregón'},
       'autorizoNombre': 'Carlos Mendoza Ruiz',
       'materiales': [
         {

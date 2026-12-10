@@ -1458,7 +1458,7 @@ describe('Ventanilla HU 6 (integración API → servicios)', () => {
       'BOL-2026-000007',
       '2026-11-10 11:00',
       'Miguel Ángel Ruiz',
-      'SERVICIOS_GENERALES',
+      'Servicios Generales',
       'Leonel Lares',
       'JAB-001',
       '2 Medio litro',

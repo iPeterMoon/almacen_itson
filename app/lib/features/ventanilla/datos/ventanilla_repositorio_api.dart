@@ -459,11 +459,6 @@ class VentanillaRepositorioApi implements VentanillaRepositorio {
   }
 }
 
-const _etiquetasDependencia = {
-  'SERVICIOS_GENERALES': 'Servicios Generales',
-  'MANTENIMIENTO': 'Mantenimiento',
-};
-
 // Convierte el trabajador de la API en el solicitante que dibuja la pantalla.
 // "Zona" muestra todas sus zonas; "Área de trabajo" 1 y 2, las dos primeras. Si
 // tiene una sola zona se guarda su id para validar el límite de la zona.
@@ -472,7 +467,7 @@ Solicitante aSolicitante(Trabajador t) {
   return Solicitante(
     id: '${t.id}',
     nombre: t.nombre,
-    dependencia: _etiquetasDependencia[t.dependencia] ?? t.dependencia,
+    dependencia: etiquetaDependencia(t.dependencia)!,
     tipo: t.tipo == 'COMPANIA' ? (t.compania ?? 'Compañía') : 'ITSON',
     zona: zonas.isEmpty ? '-' : zonas.join(', '),
     areaTrabajo: zonas.isNotEmpty ? zonas[0] : null,
